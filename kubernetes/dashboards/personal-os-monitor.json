@@ -1,0 +1,1028 @@
+{
+  "uid": "personal-os-monitor",
+  "title": "Personal Operating System · Monitor",
+  "description": "Exception-first operational deployment. Shared Prometheus carries operational metrics only. Private responsibilities explicitly show Unavailable until both ingestion and owner/TV-only query access are verified. No demo values. Native Grafana panels; no plugins or scripts.",
+  "schemaVersion": 39,
+  "version": 0,
+  "editable": true,
+  "style": "dark",
+  "tags": [
+    "personal-os"
+  ],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ],
+    "time_options": [
+      "1h",
+      "6h",
+      "24h",
+      "7d"
+    ]
+  },
+  "links": [
+    {
+      "title": "TV",
+      "type": "link",
+      "url": "/d/personal-os-tv?kiosk&theme=dark",
+      "targetBlank": false,
+      "keepTime": false
+    },
+    {
+      "title": "Guaranine",
+      "type": "link",
+      "url": "/d/guaranine",
+      "targetBlank": false,
+      "keepTime": false
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 9,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;justify-content:space-between;gap:24px\"><div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5NmM3ZGMiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1zZXJ2ZXIgY2F0ZWdvcnktc3ltYm9sIiBhcmlhLWhpZGRlbj0idHJ1ZSIgZm9jdXNhYmxlPSJmYWxzZSI+PCEtLUlTQyBMaWNlbnNlCgpDb3B5cmlnaHQgKGMpIDIwMjYgTHVjaWRlIEljb25zIGFuZCBDb250cmlidXRvcnMKClBlcm1pc3Npb24gdG8gdXNlLCBjb3B5LCBtb2RpZnksIGFuZC9vciBkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUgZm9yIGFueQpwdXJwb3NlIHdpdGggb3Igd2l0aG91dCBmZWUgaXMgaGVyZWJ5IGdyYW50ZWQsIHByb3ZpZGVkIHRoYXQgdGhlIGFib3ZlCmNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2UgYXBwZWFyIGluIGFsbCBjb3BpZXMuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiBBTkQgVEhFIEFVVEhPUiBESVNDTEFJTVMgQUxMIFdBUlJBTlRJRVMKV0lUSCBSRUdBUkQgVE8gVEhJUyBTT0ZUV0FSRSBJTkNMVURJTkcgQUxMIElNUExJRUQgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFkgQU5EIEZJVE5FU1MuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1IgQkUgTElBQkxFIEZPUgpBTlkgU1BFQ0lBTCwgRElSRUNULCBJTkRJUkVDVCwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9SIEFOWSBEQU1BR0VTCldIQVRTT0VWRVIgUkVTVUxUSU5HIEZST00gTE9TUyBPRiBVU0UsIERBVEEgT1IgUFJPRklUUywgV0hFVEhFUiBJTiBBTgpBQ1RJT04gT0YgQ09OVFJBQ1QsIE5FR0xJR0VOQ0UgT1IgT1RIRVIgVE9SVElPVVMgQUNUSU9OLCBBUklTSU5HIE9VVCBPRgpPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRSBPRiBUSElTIFNPRlRXQVJFLgoK4oCULQoKVGhlIGZvbGxvd2luZyBMdWNpZGUgaWNvbnMgYXJlIGRlcml2ZWQgZnJvbSB0aGUgRmVhdGhlciBwcm9qZWN0OgoKYWlycGxheSwgYWxlcnQtY2lyY2xlLCBhbGVydC1vY3RhZ29uLCBhbGVydC10cmlhbmdsZSwgYXBlcnR1cmUsIGFycm93LWRvd24tY2lyY2xlLCBhcnJvdy1kb3duLWxlZnQsIGFycm93LWRvd24tcmlnaHQsIGFycm93LWRvd24sIGFycm93LWxlZnQtY2lyY2xlLCBhcnJvdy1sZWZ0LCBhcnJvdy1yaWdodC1jaXJjbGUsIGFycm93LXJpZ2h0LCBhcnJvdy11cC1jaXJjbGUsIGFycm93LXVwLWxlZnQsIGFycm93LXVwLXJpZ2h0LCBhcnJvdy11cCwgYXQtc2lnbiwgY2FsZW5kYXIsIGNhc3QsIGNoZWNrLCBjaGV2cm9uLWRvd24sIGNoZXZyb24tbGVmdCwgY2hldnJvbi1yaWdodCwgY2hldnJvbi11cCwgY2hldnJvbnMtZG93biwgY2hldnJvbnMtbGVmdCwgY2hldnJvbnMtcmlnaHQsIGNoZXZyb25zLXVwLCBjaXJjbGUsIGNsaXBib2FyZCwgY2xvY2ssIGNvZGUsIGNvbHVtbnMsIGNvbW1hbmQsIGNvbXBhc3MsIGNvcm5lci1kb3duLWxlZnQsIGNvcm5lci1kb3duLXJpZ2h0LCBjb3JuZXItbGVmdC1kb3duLCBjb3JuZXItbGVmdC11cCwgY29ybmVyLXJpZ2h0LWRvd24sIGNvcm5lci1yaWdodC11cCwgY29ybmVyLXVwLWxlZnQsIGNvcm5lci11cC1yaWdodCwgY3Jvc3NoYWlyLCBkYXRhYmFzZSwgZGl2aWRlLWNpcmNsZSwgZGl2aWRlLXNxdWFyZSwgZG9sbGFyLXNpZ24sIGRvd25sb2FkLCBleHRlcm5hbC1saW5rLCBmZWF0aGVyLCBmcm93biwgaGFzaCwgaGVhZHBob25lcywgaGVscC1jaXJjbGUsIGluZm8sIGl0YWxpYywga2V5LCBsYXlvdXQsIGxpZmUtYnVveSwgbGluay0yLCBsaW5rLCBsb2FkZXIsIGxvY2ssIGxvZy1pbiwgbG9nLW91dCwgbWF4aW1pemUsIG1laCwgbWluaW1pemUsIG1pbmltaXplLTIsIG1pbnVzLWNpcmNsZSwgbWludXMtc3F1YXJlLCBtaW51cywgbW9uaXRvciwgbW9vbiwgbW9yZS1ob3Jpem9udGFsLCBtb3JlLXZlcnRpY2FsLCBtb3ZlLCBtdXNpYywgbmF2aWdhdGlvbi0yLCBuYXZpZ2F0aW9uLCBvY3RhZ29uLCBwYXVzZS1jaXJjbGUsIHBlcmNlbnQsIHBsdXMtY2lyY2xlLCBwbHVzLXNxdWFyZSwgcGx1cywgcG93ZXIsIHJhZGlvLCByc3MsIHNlYXJjaCwgc2VydmVyLCBzaGFyZSwgc2hvcHBpbmctYmFnLCBzaWRlYmFyLCBzbWFydHBob25lLCBzbWlsZSwgc3F1YXJlLCB0YWJsZS0yLCB0YWJsZXQsIHRhcmdldCwgdGVybWluYWwsIHRyYXNoLTIsIHRyYXNoLCB0cmlhbmdsZSwgdHYsIHR5cGUsIHVwbG9hZCwgeC1jaXJjbGUsIHgtb2N0YWdvbiwgeC1zcXVhcmUsIHgsIHpvb20taW4sIHpvb20tb3V0CgpUaGUgTUlUIExpY2Vuc2UgKE1JVCkgKGZvciB0aGUgaWNvbnMgbGlzdGVkIGFib3ZlKQoKQ29weXJpZ2h0IChjKSAyMDEzLXByZXNlbnQgQ29sZSBCZW1pcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbiBhbGwKY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOIFRIRQpTT0ZUV0FSRS4KLS0+PHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjgiIHg9IjIiIHk9IjIiIHJ4PSIyIiByeT0iMiI+PC9yZWN0PjxyZWN0IHdpZHRoPSIyMCIgaGVpZ2h0PSI4IiB4PSIyIiB5PSIxNCIgcng9IjIiIHJ5PSIyIj48L3JlY3Q+PGxpbmUgeDE9IjYiIHgyPSI2LjAxIiB5MT0iNiIgeTI9IjYiPjwvbGluZT48bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSIxOCIgeTI9IjE4Ij48L2xpbmU+PC9zdmc+\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Guaranine</strong></div><span style=\"font-size:13px;color:#849094\">Live operations · private feeds unavailable</span></div>"
+      }
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 6,
+        "h": 3
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(1 - kube_node_status_condition{condition=\"Ready\",status=\"true\"})) and on() ((up{job=\"kube-state-metrics\"} == 1) and (time() - timestamp(up{job=\"kube-state-metrics\"}) < 90))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "description": "Live operational data only. A missing or stale source is Unavailable. The collection card tracks failed or missing expected feeds.",
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "Nodes not Ready",
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#49795f",
+                "value": null
+              },
+              {
+                "color": "#df7e78",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ]
+        },
+        "text": {
+          "titleSize": 13,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 2,
+        "w": 6,
+        "h": 3
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(clamp_min(kube_deployment_spec_replicas - kube_deployment_status_replicas_available, 0) and on(namespace,deployment) (kube_deployment_spec_replicas > 0)) + (sum(clamp_min(kube_statefulset_replicas - kube_statefulset_status_replicas_ready, 0) and on(namespace,statefulset) (kube_statefulset_replicas > 0)) or (0 * sum(kube_deployment_spec_replicas))) + (sum(clamp_min(kube_daemonset_status_desired_number_scheduled - kube_daemonset_status_number_available, 0) and on(namespace,daemonset) (kube_daemonset_status_desired_number_scheduled > 0)) or (0 * sum(kube_deployment_spec_replicas)))) and on() ((up{job=\"kube-state-metrics\"} == 1) and (time() - timestamp(up{job=\"kube-state-metrics\"}) < 90))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "description": "Live operational data only. A missing or stale source is Unavailable. The collection card tracks failed or missing expected feeds.",
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "Missing desired replicas",
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#49795f",
+                "value": null
+              },
+              {
+                "color": "#df7e78",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ]
+        },
+        "text": {
+          "titleSize": 13,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 2,
+        "w": 6,
+        "h": 3
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(((max by(node) (((100 * sum by(node) (rate(container_cpu_usage_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m])) / on(node) max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job=\"grafana-pi\",mode=\"idle\"}[5m])))) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))) >= 80) or ((max by(node) (((100 * sum by(node) (container_memory_working_set_bytes{job=\"kubelet-cadvisor\",id=\"/\"}) / on(node) max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - node_memory_MemAvailable_bytes{job=\"grafana-pi\"} / node_memory_MemTotal_bytes{job=\"grafana-pi\"})) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))) >= 80) or ((max by(node) (((100 * max by(node) (container_fs_usage_bytes{job=\"kubelet-cadvisor\",id=\"/\",device=~\"/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)(p?[0-9]+)?\"} / container_fs_limit_bytes{job=\"kubelet-cadvisor\",id=\"/\",device=~\"/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)(p?[0-9]+)?\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - node_filesystem_avail_bytes{job=\"grafana-pi\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"grafana-pi\",mountpoint=\"/\"})) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))) >= 75) or ((max by(node) ((100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m]))) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90)))) >= 10)) or (0 * count(max by(node) (((100 * sum by(node) (rate(container_cpu_usage_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m])) / on(node) max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job=\"grafana-pi\",mode=\"idle\"}[5m])))) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "description": "Live operational data only. A missing or stale source is Unavailable. The collection card tracks failed or missing expected feeds.",
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "Nodes above resource warning",
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#49795f",
+                "value": null
+              },
+              {
+                "color": "#d6ad63",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ]
+        },
+        "text": {
+          "titleSize": 13,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 2,
+        "w": 6,
+        "h": 3
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(count(kube_node_info) + 3 - sum((up{job=~\"kubelet-cadvisor|kube-state-metrics|prometheus|grafana-pi\"} == bool 1) and (time() - timestamp(up{job=~\"kubelet-cadvisor|kube-state-metrics|prometheus|grafana-pi\"}) < 90))) and on() ((up{job=\"kube-state-metrics\"} == 1) and (time() - timestamp(up{job=\"kube-state-metrics\"}) < 90))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "description": "Live operational data only. A missing or stale source is Unavailable. The collection card tracks failed or missing expected feeds.",
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "Unavailable telemetry feeds",
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#49795f",
+                "value": null
+              },
+              {
+                "color": "#d6ad63",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": false,
+        "justifyMode": "center",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ]
+        },
+        "text": {
+          "titleSize": 13,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Guaranine · current faults",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 8
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(max by(scope,item,kind) (label_replace(label_replace(label_replace(((1 - kube_node_status_condition{condition=\"Ready\",status=\"true\"}) > 0), \"item\", \"$1\", \"node\", \"(.+)\"), \"scope\", \"cluster\", \"node\", \"(.*)\"), \"kind\", \"Node not Ready\", \"\", \"\")) or max by(scope,item,kind) (label_replace(label_replace(label_replace(((clamp_min(kube_deployment_spec_replicas - kube_deployment_status_replicas_available, 0) and on(namespace,deployment) (kube_deployment_spec_replicas > 0)) > 0), \"item\", \"$1\", \"deployment\", \"(.+)\"), \"scope\", \"$1\", \"namespace\", \"(.*)\"), \"kind\", \"Deployment replicas\", \"\", \"\")) or max by(scope,item,kind) (label_replace(label_replace(label_replace(((clamp_min(kube_statefulset_replicas - kube_statefulset_status_replicas_ready, 0) and on(namespace,statefulset) (kube_statefulset_replicas > 0)) > 0), \"item\", \"$1\", \"statefulset\", \"(.+)\"), \"scope\", \"$1\", \"namespace\", \"(.*)\"), \"kind\", \"StatefulSet replicas\", \"\", \"\")) or max by(scope,item,kind) (label_replace(label_replace(label_replace(((clamp_min(kube_daemonset_status_desired_number_scheduled - kube_daemonset_status_number_available, 0) and on(namespace,daemonset) (kube_daemonset_status_desired_number_scheduled > 0)) > 0), \"item\", \"$1\", \"daemonset\", \"(.+)\"), \"scope\", \"$1\", \"namespace\", \"(.*)\"), \"kind\", \"DaemonSet replicas\", \"\", \"\")) or max by(scope,item,kind) (label_replace(label_replace(label_replace((kube_persistentvolumeclaim_status_phase{phase=\"Pending\"} == 1), \"item\", \"$1\", \"persistentvolumeclaim\", \"(.+)\"), \"scope\", \"$1\", \"namespace\", \"(.*)\"), \"kind\", \"PVC pending\", \"\", \"\")) or max by(scope,item,kind) (label_replace(label_replace(label_replace((kube_node_status_condition{condition=~\"MemoryPressure|DiskPressure|PIDPressure\",status=\"true\"} == 1), \"item\", \"$1\", \"node\", \"(.+)\"), \"scope\", \"cluster\", \"node\", \"(.*)\"), \"kind\", \"Node pressure\", \"\", \"\"))) and on() ((up{job=\"kube-state-metrics\"} == 1) and (time() - timestamp(up{job=\"kube-state-metrics\"}) < 90))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "description": "Only active desired workloads, non-ready nodes, node pressure and pending PVCs. Values are missing replicas or one affected node/PVC. Empty rows mean no detected exceptions only when collection is current. This is readiness, not an application probe.",
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "scope": 0,
+              "item": 1,
+              "kind": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "scope": "Scope",
+              "item": "Item",
+              "kind": "Problem",
+              "Value": "Affected"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Affected"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.align",
+                "value": "right"
+              },
+              {
+                "id": "custom.width",
+                "value": 86
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#849094",
+                      "value": null
+                    },
+                    {
+                      "color": "#df7e78",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Problem",
+            "desc": false
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "state-timeline",
+      "title": "Guaranine · recent faults & recoveries · 7d",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 9,
+        "h": 8
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max_over_time(((max by(namespace) ((2 * clamp_max((clamp_min(kube_deployment_spec_replicas - kube_deployment_status_replicas_available, 0) and on(namespace,deployment) (kube_deployment_spec_replicas > 0)), 1)) or (2 * clamp_max((clamp_min(kube_statefulset_replicas - kube_statefulset_status_replicas_ready, 0) and on(namespace,statefulset) (kube_statefulset_replicas > 0)), 1)) or (2 * clamp_max((clamp_min(kube_daemonset_status_desired_number_scheduled - kube_daemonset_status_number_available, 0) and on(namespace,daemonset) (kube_daemonset_status_desired_number_scheduled > 0)), 1)) or label_replace((sum by(namespace) (increase(kube_pod_container_status_restarts_total[5m])) > bool 0), \"event\", \"restart\", \"\", \"\"))) and on() ((up{job=\"kube-state-metrics\"} == 1) and (time() - timestamp(up{job=\"kube-state-metrics\"}) < 90)))[$__interval:30s]) and on(namespace) (max_over_time((max by(namespace) ((2 * clamp_max((clamp_min(kube_deployment_spec_replicas - kube_deployment_status_replicas_available, 0) and on(namespace,deployment) (kube_deployment_spec_replicas > 0)), 1)) or (2 * clamp_max((clamp_min(kube_statefulset_replicas - kube_statefulset_status_replicas_ready, 0) and on(namespace,statefulset) (kube_statefulset_replicas > 0)), 1)) or (2 * clamp_max((clamp_min(kube_daemonset_status_desired_number_scheduled - kube_daemonset_status_number_available, 0) and on(namespace,daemonset) (kube_daemonset_status_desired_number_scheduled > 0)), 1)) or label_replace((sum by(namespace) (increase(kube_pod_container_status_restarts_total[5m])) > bool 0), \"event\", \"restart\", \"\", \"\")))[7d:1m] @ end()) > 0) and on(namespace) ((sum by(namespace) (kube_deployment_spec_replicas @ end()) > 0) or (sum by(namespace) (kube_statefulset_replicas @ end()) > 0) or (sum by(namespace) (kube_daemonset_status_desired_number_scheduled @ end()) > 0))",
+          "legendFormat": "{{namespace}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "2 * clamp_max(max_over_time(((1 - kube_node_status_condition{condition=\"Ready\",status=\"true\"}) and on() ((up{job=\"kube-state-metrics\"} == 1) and (time() - timestamp(up{job=\"kube-state-metrics\"}) < 90)))[$__interval:30s]), 1) and on(node) (max_over_time((1 - kube_node_status_condition{condition=\"Ready\",status=\"true\"})[7d:1m] @ end()) > 0) and on(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"} @ end())",
+          "legendFormat": "node / {{node}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "editorMode": "code"
+        }
+      ],
+      "timeFrom": "7d",
+      "interval": "5m",
+      "maxDataPoints": 1008,
+      "description": "Only current desired workloads/nodes with a fault observed in the last 7 days, plus restart activity for active services. Green = observed ready, amber = restart interval, red = observed replica/readiness gap. A green tail after a fault is a recovery, not a service to omit. Five-minute display buckets retain the worst observed state. Gaps remain unavailable. Healthy services and currently inactive/deleted workloads are omitted.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#49795f",
+                "value": null
+              },
+              {
+                "color": "#d6ad63",
+                "value": 0.01
+              },
+              {
+                "color": "#df7e78",
+                "value": 1.5
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Ready",
+                  "color": "#49795f"
+                },
+                "1": {
+                  "text": "Restart activity",
+                  "color": "#d6ad63"
+                },
+                "2": {
+                  "text": "Readiness gap",
+                  "color": "#df7e78"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 75,
+            "spanNulls": false,
+            "insertNulls": 450000
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.5,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 14
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Resource attention · 24h",
+      "transparent": true,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 17,
+        "y": 5,
+        "w": 7,
+        "h": 8
+      },
+      "pluginVersion": "13.3.1",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(max by(node) (((100 * sum by(node) (rate(container_cpu_usage_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m])) / on(node) max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job=\"grafana-pi\",mode=\"idle\"}[5m])))) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))) and on(node) (max_over_time((max by(node) (((100 * sum by(node) (rate(container_cpu_usage_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m])) / on(node) max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job=\"grafana-pi\",mode=\"idle\"}[5m])))) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\")))[24h:1m] @ end()) >= 80)",
+          "legendFormat": "{{node}} · CPU",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(max by(node) (((100 * sum by(node) (container_memory_working_set_bytes{job=\"kubelet-cadvisor\",id=\"/\"}) / on(node) max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - node_memory_MemAvailable_bytes{job=\"grafana-pi\"} / node_memory_MemTotal_bytes{job=\"grafana-pi\"})) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))) and on(node) (max_over_time((max by(node) (((100 * sum by(node) (container_memory_working_set_bytes{job=\"kubelet-cadvisor\",id=\"/\"}) / on(node) max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - node_memory_MemAvailable_bytes{job=\"grafana-pi\"} / node_memory_MemTotal_bytes{job=\"grafana-pi\"})) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\")))[24h:1m] @ end()) >= 80)",
+          "legendFormat": "{{node}} · RAM",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(max by(node) (((100 * max by(node) (container_fs_usage_bytes{job=\"kubelet-cadvisor\",id=\"/\",device=~\"/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)(p?[0-9]+)?\"} / container_fs_limit_bytes{job=\"kubelet-cadvisor\",id=\"/\",device=~\"/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)(p?[0-9]+)?\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - node_filesystem_avail_bytes{job=\"grafana-pi\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"grafana-pi\",mountpoint=\"/\"})) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\"))) and on(node) (max_over_time((max by(node) (((100 * max by(node) (container_fs_usage_bytes{job=\"kubelet-cadvisor\",id=\"/\",device=~\"/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)(p?[0-9]+)?\"} / container_fs_limit_bytes{job=\"kubelet-cadvisor\",id=\"/\",device=~\"/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)(p?[0-9]+)?\"})) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))) or label_replace((100 * (1 - node_filesystem_avail_bytes{job=\"grafana-pi\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"grafana-pi\",mountpoint=\"/\"})) and on(instance) ((up{job=\"grafana-pi\"} == 1) and (time() - timestamp(up{job=\"grafana-pi\"}) < 90)), \"node\", \"$1\", \"instance\", \"(.+)\")))[24h:1m] @ end()) >= 75)",
+          "legendFormat": "{{node}} · Disk",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "editorMode": "code"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(max by(node) ((100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m]))) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90)))) and on(node) (max_over_time((max by(node) ((100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{job=\"kubelet-cadvisor\",id=\"/\"}[5m]))) and on(node) ((up{job=\"kubelet-cadvisor\"} == 1) and (time() - timestamp(up{job=\"kubelet-cadvisor\"}) < 90))))[24h:1m] @ end()) >= 10)",
+          "legendFormat": "{{node}} · I/O wait",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "editorMode": "code"
+        }
+      ],
+      "timeFrom": "24h",
+      "interval": "1m",
+      "maxDataPoints": 720,
+      "description": "Only nodes/resources breaching a configured warning in the last 24h. CPU/RAM 80/95%; mounted disk 75/90%; I/O wait 10/25%. Colors encode each sample, independently of metric identity. CPU and I/O use 5-minute rates; disk is the fullest reporting mounted block filesystem. No extrapolated forecasts or zero-filled gaps. Hover for metric/node and units. Collection availability is separate.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#49795f",
+                "value": null
+              },
+              {
+                "color": "#d6ad63",
+                "value": 80
+              },
+              {
+                "color": "#df7e78",
+                "value": 95
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1.5,
+            "fillOpacity": 5,
+            "gradientMode": "scheme",
+            "spanNulls": false,
+            "insertNulls": 180000,
+            "showPoints": "never",
+            "axisPlacement": "left",
+            "axisLabel": "% of capacity / wait",
+            "axisCenteredZero": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "hideFrom": {
+              "tooltip": false,
+              "viz": false,
+              "legend": false
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#49795f",
+                      "value": null
+                    },
+                    {
+                      "color": "#d6ad63",
+                      "value": 80
+                    },
+                    {
+                      "color": "#df7e78",
+                      "value": 95
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "solid",
+                  "dash": [
+                    1,
+                    0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#49795f",
+                      "value": null
+                    },
+                    {
+                      "color": "#d6ad63",
+                      "value": 80
+                    },
+                    {
+                      "color": "#df7e78",
+                      "value": 95
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#49795f",
+                      "value": null
+                    },
+                    {
+                      "color": "#d6ad63",
+                      "value": 75
+                    },
+                    {
+                      "color": "#df7e78",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dot",
+                  "dash": [
+                    2,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#49795f",
+                      "value": null
+                    },
+                    {
+                      "color": "#d6ad63",
+                      "value": 10
+                    },
+                    {
+                      "color": "#df7e78",
+                      "value": 25
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "graph": {}
+      }
+    },
+    {
+      "id": 10,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNhOWJiZWYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1ncmFkdWF0aW9uLWNhcCBjYXRlZ29yeS1zeW1ib2wiIGFyaWEtaGlkZGVuPSJ0cnVlIiBmb2N1c2FibGU9ImZhbHNlIj48IS0tSVNDIExpY2Vuc2UKCkNvcHlyaWdodCAoYykgMjAyNiBMdWNpZGUgSWNvbnMgYW5kIENvbnRyaWJ1dG9ycwoKUGVybWlzc2lvbiB0byB1c2UsIGNvcHksIG1vZGlmeSwgYW5kL29yIGRpc3RyaWJ1dGUgdGhpcyBzb2Z0d2FyZSBmb3IgYW55CnB1cnBvc2Ugd2l0aCBvciB3aXRob3V0IGZlZSBpcyBoZXJlYnkgZ3JhbnRlZCwgcHJvdmlkZWQgdGhhdCB0aGUgYWJvdmUKY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBhcHBlYXIgaW4gYWxsIGNvcGllcy4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiIEFORCBUSEUgQVVUSE9SIERJU0NMQUlNUyBBTEwgV0FSUkFOVElFUwpXSVRIIFJFR0FSRCBUTyBUSElTIFNPRlRXQVJFIElOQ0xVRElORyBBTEwgSU1QTElFRCBXQVJSQU5USUVTIE9GCk1FUkNIQU5UQUJJTElUWSBBTkQgRklUTkVTUy4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFIEFVVEhPUiBCRSBMSUFCTEUgRk9SCkFOWSBTUEVDSUFMLCBESVJFQ1QsIElORElSRUNULCBPUiBDT05TRVFVRU5USUFMIERBTUFHRVMgT1IgQU5ZIERBTUFHRVMKV0hBVFNPRVZFUiBSRVNVTFRJTkcgRlJPTSBMT1NTIE9GIFVTRSwgREFUQSBPUiBQUk9GSVRTLCBXSEVUSEVSIElOIEFOCkFDVElPTiBPRiBDT05UUkFDVCwgTkVHTElHRU5DRSBPUiBPVEhFUiBUT1JUSU9VUyBBQ1RJT04sIEFSSVNJTkcgT1VUIE9GCk9SIElOIENPTk5FQ1RJT04gV0lUSCBUSEUgVVNFIE9SIFBFUkZPUk1BTkNFIE9GIFRISVMgU09GVFdBUkUuCgrigJQtCgpUaGUgZm9sbG93aW5nIEx1Y2lkZSBpY29ucyBhcmUgZGVyaXZlZCBmcm9tIHRoZSBGZWF0aGVyIHByb2plY3Q6CgphaXJwbGF5LCBhbGVydC1jaXJjbGUsIGFsZXJ0LW9jdGFnb24sIGFsZXJ0LXRyaWFuZ2xlLCBhcGVydHVyZSwgYXJyb3ctZG93bi1jaXJjbGUsIGFycm93LWRvd24tbGVmdCwgYXJyb3ctZG93bi1yaWdodCwgYXJyb3ctZG93biwgYXJyb3ctbGVmdC1jaXJjbGUsIGFycm93LWxlZnQsIGFycm93LXJpZ2h0LWNpcmNsZSwgYXJyb3ctcmlnaHQsIGFycm93LXVwLWNpcmNsZSwgYXJyb3ctdXAtbGVmdCwgYXJyb3ctdXAtcmlnaHQsIGFycm93LXVwLCBhdC1zaWduLCBjYWxlbmRhciwgY2FzdCwgY2hlY2ssIGNoZXZyb24tZG93biwgY2hldnJvbi1sZWZ0LCBjaGV2cm9uLXJpZ2h0LCBjaGV2cm9uLXVwLCBjaGV2cm9ucy1kb3duLCBjaGV2cm9ucy1sZWZ0LCBjaGV2cm9ucy1yaWdodCwgY2hldnJvbnMtdXAsIGNpcmNsZSwgY2xpcGJvYXJkLCBjbG9jaywgY29kZSwgY29sdW1ucywgY29tbWFuZCwgY29tcGFzcywgY29ybmVyLWRvd24tbGVmdCwgY29ybmVyLWRvd24tcmlnaHQsIGNvcm5lci1sZWZ0LWRvd24sIGNvcm5lci1sZWZ0LXVwLCBjb3JuZXItcmlnaHQtZG93biwgY29ybmVyLXJpZ2h0LXVwLCBjb3JuZXItdXAtbGVmdCwgY29ybmVyLXVwLXJpZ2h0LCBjcm9zc2hhaXIsIGRhdGFiYXNlLCBkaXZpZGUtY2lyY2xlLCBkaXZpZGUtc3F1YXJlLCBkb2xsYXItc2lnbiwgZG93bmxvYWQsIGV4dGVybmFsLWxpbmssIGZlYXRoZXIsIGZyb3duLCBoYXNoLCBoZWFkcGhvbmVzLCBoZWxwLWNpcmNsZSwgaW5mbywgaXRhbGljLCBrZXksIGxheW91dCwgbGlmZS1idW95LCBsaW5rLTIsIGxpbmssIGxvYWRlciwgbG9jaywgbG9nLWluLCBsb2ctb3V0LCBtYXhpbWl6ZSwgbWVoLCBtaW5pbWl6ZSwgbWluaW1pemUtMiwgbWludXMtY2lyY2xlLCBtaW51cy1zcXVhcmUsIG1pbnVzLCBtb25pdG9yLCBtb29uLCBtb3JlLWhvcml6b250YWwsIG1vcmUtdmVydGljYWwsIG1vdmUsIG11c2ljLCBuYXZpZ2F0aW9uLTIsIG5hdmlnYXRpb24sIG9jdGFnb24sIHBhdXNlLWNpcmNsZSwgcGVyY2VudCwgcGx1cy1jaXJjbGUsIHBsdXMtc3F1YXJlLCBwbHVzLCBwb3dlciwgcmFkaW8sIHJzcywgc2VhcmNoLCBzZXJ2ZXIsIHNoYXJlLCBzaG9wcGluZy1iYWcsIHNpZGViYXIsIHNtYXJ0cGhvbmUsIHNtaWxlLCBzcXVhcmUsIHRhYmxlLTIsIHRhYmxldCwgdGFyZ2V0LCB0ZXJtaW5hbCwgdHJhc2gtMiwgdHJhc2gsIHRyaWFuZ2xlLCB0diwgdHlwZSwgdXBsb2FkLCB4LWNpcmNsZSwgeC1vY3RhZ29uLCB4LXNxdWFyZSwgeCwgem9vbS1pbiwgem9vbS1vdXQKClRoZSBNSVQgTGljZW5zZSAoTUlUKSAoZm9yIHRoZSBpY29ucyBsaXN0ZWQgYWJvdmUpCgpDb3B5cmlnaHQgKGMpIDIwMTMtcHJlc2VudCBDb2xlIEJlbWlzCgpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcgYSBjb3B5Cm9mIHRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRhdGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsCmluIHRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMKdG8gdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbApjb3BpZXMgb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMKZnVybmlzaGVkIHRvIGRvIHNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKClRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFsbApjb3BpZXMgb3Igc3Vic3RhbnRpYWwgcG9ydGlvbnMgb2YgdGhlIFNvZnR3YXJlLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksCkZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRQpBVVRIT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgSU4gVEhFClNPRlRXQVJFLgotLT48cGF0aCBkPSJNMjEuNDIgMTAuOTIyYTEgMSAwIDAgMC0uMDE5LTEuODM4TDEyLjgzIDUuMThhMiAyIDAgMCAwLTEuNjYgMEwyLjYgOS4wOGExIDEgMCAwIDAgMCAxLjgzMmw4LjU3IDMuOTA4YTIgMiAwIDAgMCAxLjY2IDB6Ij48L3BhdGg+PHBhdGggZD0iTTIyIDEwdjYiPjwvcGF0aD48cGF0aCBkPSJNNiAxMi41VjE2YTYgMyAwIDAgMCAxMiAwdi0zLjUiPjwvcGF0aD48L3N2Zz4=\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Learning &amp; career / Today</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Deadlines &amp; remaining actions</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Executive assistant · commitments</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"color:#849094;font-size:12px;margin-top:8px\">Private task details require an owner/TV-only query path.</div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    },
+    {
+      "id": 11,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 8,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlNmEwYmIiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1oZWFydC1wdWxzZSBjYXRlZ29yeS1zeW1ib2wiIGFyaWEtaGlkZGVuPSJ0cnVlIiBmb2N1c2FibGU9ImZhbHNlIj48IS0tSVNDIExpY2Vuc2UKCkNvcHlyaWdodCAoYykgMjAyNiBMdWNpZGUgSWNvbnMgYW5kIENvbnRyaWJ1dG9ycwoKUGVybWlzc2lvbiB0byB1c2UsIGNvcHksIG1vZGlmeSwgYW5kL29yIGRpc3RyaWJ1dGUgdGhpcyBzb2Z0d2FyZSBmb3IgYW55CnB1cnBvc2Ugd2l0aCBvciB3aXRob3V0IGZlZSBpcyBoZXJlYnkgZ3JhbnRlZCwgcHJvdmlkZWQgdGhhdCB0aGUgYWJvdmUKY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBhcHBlYXIgaW4gYWxsIGNvcGllcy4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiIEFORCBUSEUgQVVUSE9SIERJU0NMQUlNUyBBTEwgV0FSUkFOVElFUwpXSVRIIFJFR0FSRCBUTyBUSElTIFNPRlRXQVJFIElOQ0xVRElORyBBTEwgSU1QTElFRCBXQVJSQU5USUVTIE9GCk1FUkNIQU5UQUJJTElUWSBBTkQgRklUTkVTUy4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFIEFVVEhPUiBCRSBMSUFCTEUgRk9SCkFOWSBTUEVDSUFMLCBESVJFQ1QsIElORElSRUNULCBPUiBDT05TRVFVRU5USUFMIERBTUFHRVMgT1IgQU5ZIERBTUFHRVMKV0hBVFNPRVZFUiBSRVNVTFRJTkcgRlJPTSBMT1NTIE9GIFVTRSwgREFUQSBPUiBQUk9GSVRTLCBXSEVUSEVSIElOIEFOCkFDVElPTiBPRiBDT05UUkFDVCwgTkVHTElHRU5DRSBPUiBPVEhFUiBUT1JUSU9VUyBBQ1RJT04sIEFSSVNJTkcgT1VUIE9GCk9SIElOIENPTk5FQ1RJT04gV0lUSCBUSEUgVVNFIE9SIFBFUkZPUk1BTkNFIE9GIFRISVMgU09GVFdBUkUuCgrigJQtCgpUaGUgZm9sbG93aW5nIEx1Y2lkZSBpY29ucyBhcmUgZGVyaXZlZCBmcm9tIHRoZSBGZWF0aGVyIHByb2plY3Q6CgphaXJwbGF5LCBhbGVydC1jaXJjbGUsIGFsZXJ0LW9jdGFnb24sIGFsZXJ0LXRyaWFuZ2xlLCBhcGVydHVyZSwgYXJyb3ctZG93bi1jaXJjbGUsIGFycm93LWRvd24tbGVmdCwgYXJyb3ctZG93bi1yaWdodCwgYXJyb3ctZG93biwgYXJyb3ctbGVmdC1jaXJjbGUsIGFycm93LWxlZnQsIGFycm93LXJpZ2h0LWNpcmNsZSwgYXJyb3ctcmlnaHQsIGFycm93LXVwLWNpcmNsZSwgYXJyb3ctdXAtbGVmdCwgYXJyb3ctdXAtcmlnaHQsIGFycm93LXVwLCBhdC1zaWduLCBjYWxlbmRhciwgY2FzdCwgY2hlY2ssIGNoZXZyb24tZG93biwgY2hldnJvbi1sZWZ0LCBjaGV2cm9uLXJpZ2h0LCBjaGV2cm9uLXVwLCBjaGV2cm9ucy1kb3duLCBjaGV2cm9ucy1sZWZ0LCBjaGV2cm9ucy1yaWdodCwgY2hldnJvbnMtdXAsIGNpcmNsZSwgY2xpcGJvYXJkLCBjbG9jaywgY29kZSwgY29sdW1ucywgY29tbWFuZCwgY29tcGFzcywgY29ybmVyLWRvd24tbGVmdCwgY29ybmVyLWRvd24tcmlnaHQsIGNvcm5lci1sZWZ0LWRvd24sIGNvcm5lci1sZWZ0LXVwLCBjb3JuZXItcmlnaHQtZG93biwgY29ybmVyLXJpZ2h0LXVwLCBjb3JuZXItdXAtbGVmdCwgY29ybmVyLXVwLXJpZ2h0LCBjcm9zc2hhaXIsIGRhdGFiYXNlLCBkaXZpZGUtY2lyY2xlLCBkaXZpZGUtc3F1YXJlLCBkb2xsYXItc2lnbiwgZG93bmxvYWQsIGV4dGVybmFsLWxpbmssIGZlYXRoZXIsIGZyb3duLCBoYXNoLCBoZWFkcGhvbmVzLCBoZWxwLWNpcmNsZSwgaW5mbywgaXRhbGljLCBrZXksIGxheW91dCwgbGlmZS1idW95LCBsaW5rLTIsIGxpbmssIGxvYWRlciwgbG9jaywgbG9nLWluLCBsb2ctb3V0LCBtYXhpbWl6ZSwgbWVoLCBtaW5pbWl6ZSwgbWluaW1pemUtMiwgbWludXMtY2lyY2xlLCBtaW51cy1zcXVhcmUsIG1pbnVzLCBtb25pdG9yLCBtb29uLCBtb3JlLWhvcml6b250YWwsIG1vcmUtdmVydGljYWwsIG1vdmUsIG11c2ljLCBuYXZpZ2F0aW9uLTIsIG5hdmlnYXRpb24sIG9jdGFnb24sIHBhdXNlLWNpcmNsZSwgcGVyY2VudCwgcGx1cy1jaXJjbGUsIHBsdXMtc3F1YXJlLCBwbHVzLCBwb3dlciwgcmFkaW8sIHJzcywgc2VhcmNoLCBzZXJ2ZXIsIHNoYXJlLCBzaG9wcGluZy1iYWcsIHNpZGViYXIsIHNtYXJ0cGhvbmUsIHNtaWxlLCBzcXVhcmUsIHRhYmxlLTIsIHRhYmxldCwgdGFyZ2V0LCB0ZXJtaW5hbCwgdHJhc2gtMiwgdHJhc2gsIHRyaWFuZ2xlLCB0diwgdHlwZSwgdXBsb2FkLCB4LWNpcmNsZSwgeC1vY3RhZ29uLCB4LXNxdWFyZSwgeCwgem9vbS1pbiwgem9vbS1vdXQKClRoZSBNSVQgTGljZW5zZSAoTUlUKSAoZm9yIHRoZSBpY29ucyBsaXN0ZWQgYWJvdmUpCgpDb3B5cmlnaHQgKGMpIDIwMTMtcHJlc2VudCBDb2xlIEJlbWlzCgpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcgYSBjb3B5Cm9mIHRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRhdGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsCmluIHRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMKdG8gdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbApjb3BpZXMgb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMKZnVybmlzaGVkIHRvIGRvIHNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKClRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFsbApjb3BpZXMgb3Igc3Vic3RhbnRpYWwgcG9ydGlvbnMgb2YgdGhlIFNvZnR3YXJlLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksCkZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRQpBVVRIT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgSU4gVEhFClNPRlRXQVJFLgotLT48cGF0aCBkPSJNMiA5LjVhNS41IDUuNSAwIDAgMSA5LjU5MS0zLjY3Ni41Ni41NiAwIDAgMCAuODE4IDBBNS40OSA1LjQ5IDAgMCAxIDIyIDkuNWMwIDIuMjktMS41IDQtMyA1LjVsLTUuNDkyIDUuMzEzYTIgMiAwIDAgMS0zIC4wMTlMNSAxNWMtMS41LTEuNS0zLTMuMi0zLTUuNSI+PC9wYXRoPjxwYXRoIGQ9Ik0zLjIyIDEzSDkuNWwuNS0xIDIgNC41IDItNyAxLjUgMy41aDUuMjciPjwvcGF0aD48L3N2Zz4=\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Health &amp; coaching</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Sleep · last night</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Runs / routine</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Weigh-ins</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    },
+    {
+      "id": 12,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5NmM3ZGMiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS13YWxsZXQgY2F0ZWdvcnktc3ltYm9sIiBhcmlhLWhpZGRlbj0idHJ1ZSIgZm9jdXNhYmxlPSJmYWxzZSI+PCEtLUlTQyBMaWNlbnNlCgpDb3B5cmlnaHQgKGMpIDIwMjYgTHVjaWRlIEljb25zIGFuZCBDb250cmlidXRvcnMKClBlcm1pc3Npb24gdG8gdXNlLCBjb3B5LCBtb2RpZnksIGFuZC9vciBkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUgZm9yIGFueQpwdXJwb3NlIHdpdGggb3Igd2l0aG91dCBmZWUgaXMgaGVyZWJ5IGdyYW50ZWQsIHByb3ZpZGVkIHRoYXQgdGhlIGFib3ZlCmNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2UgYXBwZWFyIGluIGFsbCBjb3BpZXMuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiBBTkQgVEhFIEFVVEhPUiBESVNDTEFJTVMgQUxMIFdBUlJBTlRJRVMKV0lUSCBSRUdBUkQgVE8gVEhJUyBTT0ZUV0FSRSBJTkNMVURJTkcgQUxMIElNUExJRUQgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFkgQU5EIEZJVE5FU1MuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1IgQkUgTElBQkxFIEZPUgpBTlkgU1BFQ0lBTCwgRElSRUNULCBJTkRJUkVDVCwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9SIEFOWSBEQU1BR0VTCldIQVRTT0VWRVIgUkVTVUxUSU5HIEZST00gTE9TUyBPRiBVU0UsIERBVEEgT1IgUFJPRklUUywgV0hFVEhFUiBJTiBBTgpBQ1RJT04gT0YgQ09OVFJBQ1QsIE5FR0xJR0VOQ0UgT1IgT1RIRVIgVE9SVElPVVMgQUNUSU9OLCBBUklTSU5HIE9VVCBPRgpPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRSBPRiBUSElTIFNPRlRXQVJFLgoK4oCULQoKVGhlIGZvbGxvd2luZyBMdWNpZGUgaWNvbnMgYXJlIGRlcml2ZWQgZnJvbSB0aGUgRmVhdGhlciBwcm9qZWN0OgoKYWlycGxheSwgYWxlcnQtY2lyY2xlLCBhbGVydC1vY3RhZ29uLCBhbGVydC10cmlhbmdsZSwgYXBlcnR1cmUsIGFycm93LWRvd24tY2lyY2xlLCBhcnJvdy1kb3duLWxlZnQsIGFycm93LWRvd24tcmlnaHQsIGFycm93LWRvd24sIGFycm93LWxlZnQtY2lyY2xlLCBhcnJvdy1sZWZ0LCBhcnJvdy1yaWdodC1jaXJjbGUsIGFycm93LXJpZ2h0LCBhcnJvdy11cC1jaXJjbGUsIGFycm93LXVwLWxlZnQsIGFycm93LXVwLXJpZ2h0LCBhcnJvdy11cCwgYXQtc2lnbiwgY2FsZW5kYXIsIGNhc3QsIGNoZWNrLCBjaGV2cm9uLWRvd24sIGNoZXZyb24tbGVmdCwgY2hldnJvbi1yaWdodCwgY2hldnJvbi11cCwgY2hldnJvbnMtZG93biwgY2hldnJvbnMtbGVmdCwgY2hldnJvbnMtcmlnaHQsIGNoZXZyb25zLXVwLCBjaXJjbGUsIGNsaXBib2FyZCwgY2xvY2ssIGNvZGUsIGNvbHVtbnMsIGNvbW1hbmQsIGNvbXBhc3MsIGNvcm5lci1kb3duLWxlZnQsIGNvcm5lci1kb3duLXJpZ2h0LCBjb3JuZXItbGVmdC1kb3duLCBjb3JuZXItbGVmdC11cCwgY29ybmVyLXJpZ2h0LWRvd24sIGNvcm5lci1yaWdodC11cCwgY29ybmVyLXVwLWxlZnQsIGNvcm5lci11cC1yaWdodCwgY3Jvc3NoYWlyLCBkYXRhYmFzZSwgZGl2aWRlLWNpcmNsZSwgZGl2aWRlLXNxdWFyZSwgZG9sbGFyLXNpZ24sIGRvd25sb2FkLCBleHRlcm5hbC1saW5rLCBmZWF0aGVyLCBmcm93biwgaGFzaCwgaGVhZHBob25lcywgaGVscC1jaXJjbGUsIGluZm8sIGl0YWxpYywga2V5LCBsYXlvdXQsIGxpZmUtYnVveSwgbGluay0yLCBsaW5rLCBsb2FkZXIsIGxvY2ssIGxvZy1pbiwgbG9nLW91dCwgbWF4aW1pemUsIG1laCwgbWluaW1pemUsIG1pbmltaXplLTIsIG1pbnVzLWNpcmNsZSwgbWludXMtc3F1YXJlLCBtaW51cywgbW9uaXRvciwgbW9vbiwgbW9yZS1ob3Jpem9udGFsLCBtb3JlLXZlcnRpY2FsLCBtb3ZlLCBtdXNpYywgbmF2aWdhdGlvbi0yLCBuYXZpZ2F0aW9uLCBvY3RhZ29uLCBwYXVzZS1jaXJjbGUsIHBlcmNlbnQsIHBsdXMtY2lyY2xlLCBwbHVzLXNxdWFyZSwgcGx1cywgcG93ZXIsIHJhZGlvLCByc3MsIHNlYXJjaCwgc2VydmVyLCBzaGFyZSwgc2hvcHBpbmctYmFnLCBzaWRlYmFyLCBzbWFydHBob25lLCBzbWlsZSwgc3F1YXJlLCB0YWJsZS0yLCB0YWJsZXQsIHRhcmdldCwgdGVybWluYWwsIHRyYXNoLTIsIHRyYXNoLCB0cmlhbmdsZSwgdHYsIHR5cGUsIHVwbG9hZCwgeC1jaXJjbGUsIHgtb2N0YWdvbiwgeC1zcXVhcmUsIHgsIHpvb20taW4sIHpvb20tb3V0CgpUaGUgTUlUIExpY2Vuc2UgKE1JVCkgKGZvciB0aGUgaWNvbnMgbGlzdGVkIGFib3ZlKQoKQ29weXJpZ2h0IChjKSAyMDEzLXByZXNlbnQgQ29sZSBCZW1pcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbiBhbGwKY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOIFRIRQpTT0ZUV0FSRS4KLS0+PHBhdGggZD0iTTE5IDdWNGExIDEgMCAwIDAtMS0xSDVhMiAyIDAgMCAwIDAgNGgxNWExIDEgMCAwIDEgMSAxdjRoLTNhMiAyIDAgMCAwIDAgNGgzYTEgMSAwIDAgMCAxLTF2LTJhMSAxIDAgMCAwLTEtMSI+PC9wYXRoPjxwYXRoIGQ9Ik0zIDV2MTRhMiAyIDAgMCAwIDIgMmgxNWExIDEgMCAwIDAgMS0xdi00Ij48L3BhdGg+PC9zdmc+\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Finance</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Spending · month to date</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Budget overruns</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Upcoming payments</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    },
+    {
+      "id": 13,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNiOWFhZWYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1zaGllbGQtY2hlY2sgY2F0ZWdvcnktc3ltYm9sIiBhcmlhLWhpZGRlbj0idHJ1ZSIgZm9jdXNhYmxlPSJmYWxzZSI+PCEtLUlTQyBMaWNlbnNlCgpDb3B5cmlnaHQgKGMpIDIwMjYgTHVjaWRlIEljb25zIGFuZCBDb250cmlidXRvcnMKClBlcm1pc3Npb24gdG8gdXNlLCBjb3B5LCBtb2RpZnksIGFuZC9vciBkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUgZm9yIGFueQpwdXJwb3NlIHdpdGggb3Igd2l0aG91dCBmZWUgaXMgaGVyZWJ5IGdyYW50ZWQsIHByb3ZpZGVkIHRoYXQgdGhlIGFib3ZlCmNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2UgYXBwZWFyIGluIGFsbCBjb3BpZXMuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiBBTkQgVEhFIEFVVEhPUiBESVNDTEFJTVMgQUxMIFdBUlJBTlRJRVMKV0lUSCBSRUdBUkQgVE8gVEhJUyBTT0ZUV0FSRSBJTkNMVURJTkcgQUxMIElNUExJRUQgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFkgQU5EIEZJVE5FU1MuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1IgQkUgTElBQkxFIEZPUgpBTlkgU1BFQ0lBTCwgRElSRUNULCBJTkRJUkVDVCwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9SIEFOWSBEQU1BR0VTCldIQVRTT0VWRVIgUkVTVUxUSU5HIEZST00gTE9TUyBPRiBVU0UsIERBVEEgT1IgUFJPRklUUywgV0hFVEhFUiBJTiBBTgpBQ1RJT04gT0YgQ09OVFJBQ1QsIE5FR0xJR0VOQ0UgT1IgT1RIRVIgVE9SVElPVVMgQUNUSU9OLCBBUklTSU5HIE9VVCBPRgpPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRSBPRiBUSElTIFNPRlRXQVJFLgoK4oCULQoKVGhlIGZvbGxvd2luZyBMdWNpZGUgaWNvbnMgYXJlIGRlcml2ZWQgZnJvbSB0aGUgRmVhdGhlciBwcm9qZWN0OgoKYWlycGxheSwgYWxlcnQtY2lyY2xlLCBhbGVydC1vY3RhZ29uLCBhbGVydC10cmlhbmdsZSwgYXBlcnR1cmUsIGFycm93LWRvd24tY2lyY2xlLCBhcnJvdy1kb3duLWxlZnQsIGFycm93LWRvd24tcmlnaHQsIGFycm93LWRvd24sIGFycm93LWxlZnQtY2lyY2xlLCBhcnJvdy1sZWZ0LCBhcnJvdy1yaWdodC1jaXJjbGUsIGFycm93LXJpZ2h0LCBhcnJvdy11cC1jaXJjbGUsIGFycm93LXVwLWxlZnQsIGFycm93LXVwLXJpZ2h0LCBhcnJvdy11cCwgYXQtc2lnbiwgY2FsZW5kYXIsIGNhc3QsIGNoZWNrLCBjaGV2cm9uLWRvd24sIGNoZXZyb24tbGVmdCwgY2hldnJvbi1yaWdodCwgY2hldnJvbi11cCwgY2hldnJvbnMtZG93biwgY2hldnJvbnMtbGVmdCwgY2hldnJvbnMtcmlnaHQsIGNoZXZyb25zLXVwLCBjaXJjbGUsIGNsaXBib2FyZCwgY2xvY2ssIGNvZGUsIGNvbHVtbnMsIGNvbW1hbmQsIGNvbXBhc3MsIGNvcm5lci1kb3duLWxlZnQsIGNvcm5lci1kb3duLXJpZ2h0LCBjb3JuZXItbGVmdC1kb3duLCBjb3JuZXItbGVmdC11cCwgY29ybmVyLXJpZ2h0LWRvd24sIGNvcm5lci1yaWdodC11cCwgY29ybmVyLXVwLWxlZnQsIGNvcm5lci11cC1yaWdodCwgY3Jvc3NoYWlyLCBkYXRhYmFzZSwgZGl2aWRlLWNpcmNsZSwgZGl2aWRlLXNxdWFyZSwgZG9sbGFyLXNpZ24sIGRvd25sb2FkLCBleHRlcm5hbC1saW5rLCBmZWF0aGVyLCBmcm93biwgaGFzaCwgaGVhZHBob25lcywgaGVscC1jaXJjbGUsIGluZm8sIGl0YWxpYywga2V5LCBsYXlvdXQsIGxpZmUtYnVveSwgbGluay0yLCBsaW5rLCBsb2FkZXIsIGxvY2ssIGxvZy1pbiwgbG9nLW91dCwgbWF4aW1pemUsIG1laCwgbWluaW1pemUsIG1pbmltaXplLTIsIG1pbnVzLWNpcmNsZSwgbWludXMtc3F1YXJlLCBtaW51cywgbW9uaXRvciwgbW9vbiwgbW9yZS1ob3Jpem9udGFsLCBtb3JlLXZlcnRpY2FsLCBtb3ZlLCBtdXNpYywgbmF2aWdhdGlvbi0yLCBuYXZpZ2F0aW9uLCBvY3RhZ29uLCBwYXVzZS1jaXJjbGUsIHBlcmNlbnQsIHBsdXMtY2lyY2xlLCBwbHVzLXNxdWFyZSwgcGx1cywgcG93ZXIsIHJhZGlvLCByc3MsIHNlYXJjaCwgc2VydmVyLCBzaGFyZSwgc2hvcHBpbmctYmFnLCBzaWRlYmFyLCBzbWFydHBob25lLCBzbWlsZSwgc3F1YXJlLCB0YWJsZS0yLCB0YWJsZXQsIHRhcmdldCwgdGVybWluYWwsIHRyYXNoLTIsIHRyYXNoLCB0cmlhbmdsZSwgdHYsIHR5cGUsIHVwbG9hZCwgeC1jaXJjbGUsIHgtb2N0YWdvbiwgeC1zcXVhcmUsIHgsIHpvb20taW4sIHpvb20tb3V0CgpUaGUgTUlUIExpY2Vuc2UgKE1JVCkgKGZvciB0aGUgaWNvbnMgbGlzdGVkIGFib3ZlKQoKQ29weXJpZ2h0IChjKSAyMDEzLXByZXNlbnQgQ29sZSBCZW1pcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbiBhbGwKY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOIFRIRQpTT0ZUV0FSRS4KLS0+PHBhdGggZD0iTTIwIDEzYzAgNS0zLjUgNy41LTcuNjYgOC45NWExIDEgMCAwIDEtLjY3LS4wMUM3LjUgMjAuNSA0IDE4IDQgMTNWNmExIDEgMCAwIDEgMS0xYzIgMCA0LjUtMS4yIDYuMjQtMi43MmExLjE3IDEuMTcgMCAwIDEgMS41MiAwQzE0LjUxIDMuODEgMTcgNSAxOSA1YTEgMSAwIDAgMSAxIDF6Ij48L3BhdGg+PHBhdGggZD0ibTkgMTIgMiAyIDQtNCI+PC9wYXRoPjwvc3ZnPg==\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Safety &amp; security</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Weekly audit findings</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Restore verification</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    },
+    {
+      "id": 14,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 6,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNhOWJiZWYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS1jcHUgY2F0ZWdvcnktc3ltYm9sIiBhcmlhLWhpZGRlbj0idHJ1ZSIgZm9jdXNhYmxlPSJmYWxzZSI+PCEtLUlTQyBMaWNlbnNlCgpDb3B5cmlnaHQgKGMpIDIwMjYgTHVjaWRlIEljb25zIGFuZCBDb250cmlidXRvcnMKClBlcm1pc3Npb24gdG8gdXNlLCBjb3B5LCBtb2RpZnksIGFuZC9vciBkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUgZm9yIGFueQpwdXJwb3NlIHdpdGggb3Igd2l0aG91dCBmZWUgaXMgaGVyZWJ5IGdyYW50ZWQsIHByb3ZpZGVkIHRoYXQgdGhlIGFib3ZlCmNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2UgYXBwZWFyIGluIGFsbCBjb3BpZXMuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiBBTkQgVEhFIEFVVEhPUiBESVNDTEFJTVMgQUxMIFdBUlJBTlRJRVMKV0lUSCBSRUdBUkQgVE8gVEhJUyBTT0ZUV0FSRSBJTkNMVURJTkcgQUxMIElNUExJRUQgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFkgQU5EIEZJVE5FU1MuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1IgQkUgTElBQkxFIEZPUgpBTlkgU1BFQ0lBTCwgRElSRUNULCBJTkRJUkVDVCwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9SIEFOWSBEQU1BR0VTCldIQVRTT0VWRVIgUkVTVUxUSU5HIEZST00gTE9TUyBPRiBVU0UsIERBVEEgT1IgUFJPRklUUywgV0hFVEhFUiBJTiBBTgpBQ1RJT04gT0YgQ09OVFJBQ1QsIE5FR0xJR0VOQ0UgT1IgT1RIRVIgVE9SVElPVVMgQUNUSU9OLCBBUklTSU5HIE9VVCBPRgpPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRSBPRiBUSElTIFNPRlRXQVJFLgoK4oCULQoKVGhlIGZvbGxvd2luZyBMdWNpZGUgaWNvbnMgYXJlIGRlcml2ZWQgZnJvbSB0aGUgRmVhdGhlciBwcm9qZWN0OgoKYWlycGxheSwgYWxlcnQtY2lyY2xlLCBhbGVydC1vY3RhZ29uLCBhbGVydC10cmlhbmdsZSwgYXBlcnR1cmUsIGFycm93LWRvd24tY2lyY2xlLCBhcnJvdy1kb3duLWxlZnQsIGFycm93LWRvd24tcmlnaHQsIGFycm93LWRvd24sIGFycm93LWxlZnQtY2lyY2xlLCBhcnJvdy1sZWZ0LCBhcnJvdy1yaWdodC1jaXJjbGUsIGFycm93LXJpZ2h0LCBhcnJvdy11cC1jaXJjbGUsIGFycm93LXVwLWxlZnQsIGFycm93LXVwLXJpZ2h0LCBhcnJvdy11cCwgYXQtc2lnbiwgY2FsZW5kYXIsIGNhc3QsIGNoZWNrLCBjaGV2cm9uLWRvd24sIGNoZXZyb24tbGVmdCwgY2hldnJvbi1yaWdodCwgY2hldnJvbi11cCwgY2hldnJvbnMtZG93biwgY2hldnJvbnMtbGVmdCwgY2hldnJvbnMtcmlnaHQsIGNoZXZyb25zLXVwLCBjaXJjbGUsIGNsaXBib2FyZCwgY2xvY2ssIGNvZGUsIGNvbHVtbnMsIGNvbW1hbmQsIGNvbXBhc3MsIGNvcm5lci1kb3duLWxlZnQsIGNvcm5lci1kb3duLXJpZ2h0LCBjb3JuZXItbGVmdC1kb3duLCBjb3JuZXItbGVmdC11cCwgY29ybmVyLXJpZ2h0LWRvd24sIGNvcm5lci1yaWdodC11cCwgY29ybmVyLXVwLWxlZnQsIGNvcm5lci11cC1yaWdodCwgY3Jvc3NoYWlyLCBkYXRhYmFzZSwgZGl2aWRlLWNpcmNsZSwgZGl2aWRlLXNxdWFyZSwgZG9sbGFyLXNpZ24sIGRvd25sb2FkLCBleHRlcm5hbC1saW5rLCBmZWF0aGVyLCBmcm93biwgaGFzaCwgaGVhZHBob25lcywgaGVscC1jaXJjbGUsIGluZm8sIGl0YWxpYywga2V5LCBsYXlvdXQsIGxpZmUtYnVveSwgbGluay0yLCBsaW5rLCBsb2FkZXIsIGxvY2ssIGxvZy1pbiwgbG9nLW91dCwgbWF4aW1pemUsIG1laCwgbWluaW1pemUsIG1pbmltaXplLTIsIG1pbnVzLWNpcmNsZSwgbWludXMtc3F1YXJlLCBtaW51cywgbW9uaXRvciwgbW9vbiwgbW9yZS1ob3Jpem9udGFsLCBtb3JlLXZlcnRpY2FsLCBtb3ZlLCBtdXNpYywgbmF2aWdhdGlvbi0yLCBuYXZpZ2F0aW9uLCBvY3RhZ29uLCBwYXVzZS1jaXJjbGUsIHBlcmNlbnQsIHBsdXMtY2lyY2xlLCBwbHVzLXNxdWFyZSwgcGx1cywgcG93ZXIsIHJhZGlvLCByc3MsIHNlYXJjaCwgc2VydmVyLCBzaGFyZSwgc2hvcHBpbmctYmFnLCBzaWRlYmFyLCBzbWFydHBob25lLCBzbWlsZSwgc3F1YXJlLCB0YWJsZS0yLCB0YWJsZXQsIHRhcmdldCwgdGVybWluYWwsIHRyYXNoLTIsIHRyYXNoLCB0cmlhbmdsZSwgdHYsIHR5cGUsIHVwbG9hZCwgeC1jaXJjbGUsIHgtb2N0YWdvbiwgeC1zcXVhcmUsIHgsIHpvb20taW4sIHpvb20tb3V0CgpUaGUgTUlUIExpY2Vuc2UgKE1JVCkgKGZvciB0aGUgaWNvbnMgbGlzdGVkIGFib3ZlKQoKQ29weXJpZ2h0IChjKSAyMDEzLXByZXNlbnQgQ29sZSBCZW1pcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbiBhbGwKY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOIFRIRQpTT0ZUV0FSRS4KLS0+PHBhdGggZD0iTTEyIDIwdjIiPjwvcGF0aD48cGF0aCBkPSJNMTIgMnYyIj48L3BhdGg+PHBhdGggZD0iTTE3IDIwdjIiPjwvcGF0aD48cGF0aCBkPSJNMTcgMnYyIj48L3BhdGg+PHBhdGggZD0iTTIgMTJoMiI+PC9wYXRoPjxwYXRoIGQ9Ik0yIDE3aDIiPjwvcGF0aD48cGF0aCBkPSJNMiA3aDIiPjwvcGF0aD48cGF0aCBkPSJNMjAgMTJoMiI+PC9wYXRoPjxwYXRoIGQ9Ik0yMCAxN2gyIj48L3BhdGg+PHBhdGggZD0iTTIwIDdoMiI+PC9wYXRoPjxwYXRoIGQ9Ik03IDIwdjIiPjwvcGF0aD48cGF0aCBkPSJNNyAydjIiPjwvcGF0aD48cmVjdCB4PSI0IiB5PSI0IiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHJ4PSIyIj48L3JlY3Q+PHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjgiIGhlaWdodD0iOCIgcng9IjEiPjwvcmVjdD48L3N2Zz4=\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Technology</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Provider spend / quota</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Renewal exceptions</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    },
+    {
+      "id": 15,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNjYmE1ZGYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS11c2VycyBjYXRlZ29yeS1zeW1ib2wiIGFyaWEtaGlkZGVuPSJ0cnVlIiBmb2N1c2FibGU9ImZhbHNlIj48IS0tSVNDIExpY2Vuc2UKCkNvcHlyaWdodCAoYykgMjAyNiBMdWNpZGUgSWNvbnMgYW5kIENvbnRyaWJ1dG9ycwoKUGVybWlzc2lvbiB0byB1c2UsIGNvcHksIG1vZGlmeSwgYW5kL29yIGRpc3RyaWJ1dGUgdGhpcyBzb2Z0d2FyZSBmb3IgYW55CnB1cnBvc2Ugd2l0aCBvciB3aXRob3V0IGZlZSBpcyBoZXJlYnkgZ3JhbnRlZCwgcHJvdmlkZWQgdGhhdCB0aGUgYWJvdmUKY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBhcHBlYXIgaW4gYWxsIGNvcGllcy4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiIEFORCBUSEUgQVVUSE9SIERJU0NMQUlNUyBBTEwgV0FSUkFOVElFUwpXSVRIIFJFR0FSRCBUTyBUSElTIFNPRlRXQVJFIElOQ0xVRElORyBBTEwgSU1QTElFRCBXQVJSQU5USUVTIE9GCk1FUkNIQU5UQUJJTElUWSBBTkQgRklUTkVTUy4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFIEFVVEhPUiBCRSBMSUFCTEUgRk9SCkFOWSBTUEVDSUFMLCBESVJFQ1QsIElORElSRUNULCBPUiBDT05TRVFVRU5USUFMIERBTUFHRVMgT1IgQU5ZIERBTUFHRVMKV0hBVFNPRVZFUiBSRVNVTFRJTkcgRlJPTSBMT1NTIE9GIFVTRSwgREFUQSBPUiBQUk9GSVRTLCBXSEVUSEVSIElOIEFOCkFDVElPTiBPRiBDT05UUkFDVCwgTkVHTElHRU5DRSBPUiBPVEhFUiBUT1JUSU9VUyBBQ1RJT04sIEFSSVNJTkcgT1VUIE9GCk9SIElOIENPTk5FQ1RJT04gV0lUSCBUSEUgVVNFIE9SIFBFUkZPUk1BTkNFIE9GIFRISVMgU09GVFdBUkUuCgrigJQtCgpUaGUgZm9sbG93aW5nIEx1Y2lkZSBpY29ucyBhcmUgZGVyaXZlZCBmcm9tIHRoZSBGZWF0aGVyIHByb2plY3Q6CgphaXJwbGF5LCBhbGVydC1jaXJjbGUsIGFsZXJ0LW9jdGFnb24sIGFsZXJ0LXRyaWFuZ2xlLCBhcGVydHVyZSwgYXJyb3ctZG93bi1jaXJjbGUsIGFycm93LWRvd24tbGVmdCwgYXJyb3ctZG93bi1yaWdodCwgYXJyb3ctZG93biwgYXJyb3ctbGVmdC1jaXJjbGUsIGFycm93LWxlZnQsIGFycm93LXJpZ2h0LWNpcmNsZSwgYXJyb3ctcmlnaHQsIGFycm93LXVwLWNpcmNsZSwgYXJyb3ctdXAtbGVmdCwgYXJyb3ctdXAtcmlnaHQsIGFycm93LXVwLCBhdC1zaWduLCBjYWxlbmRhciwgY2FzdCwgY2hlY2ssIGNoZXZyb24tZG93biwgY2hldnJvbi1sZWZ0LCBjaGV2cm9uLXJpZ2h0LCBjaGV2cm9uLXVwLCBjaGV2cm9ucy1kb3duLCBjaGV2cm9ucy1sZWZ0LCBjaGV2cm9ucy1yaWdodCwgY2hldnJvbnMtdXAsIGNpcmNsZSwgY2xpcGJvYXJkLCBjbG9jaywgY29kZSwgY29sdW1ucywgY29tbWFuZCwgY29tcGFzcywgY29ybmVyLWRvd24tbGVmdCwgY29ybmVyLWRvd24tcmlnaHQsIGNvcm5lci1sZWZ0LWRvd24sIGNvcm5lci1sZWZ0LXVwLCBjb3JuZXItcmlnaHQtZG93biwgY29ybmVyLXJpZ2h0LXVwLCBjb3JuZXItdXAtbGVmdCwgY29ybmVyLXVwLXJpZ2h0LCBjcm9zc2hhaXIsIGRhdGFiYXNlLCBkaXZpZGUtY2lyY2xlLCBkaXZpZGUtc3F1YXJlLCBkb2xsYXItc2lnbiwgZG93bmxvYWQsIGV4dGVybmFsLWxpbmssIGZlYXRoZXIsIGZyb3duLCBoYXNoLCBoZWFkcGhvbmVzLCBoZWxwLWNpcmNsZSwgaW5mbywgaXRhbGljLCBrZXksIGxheW91dCwgbGlmZS1idW95LCBsaW5rLTIsIGxpbmssIGxvYWRlciwgbG9jaywgbG9nLWluLCBsb2ctb3V0LCBtYXhpbWl6ZSwgbWVoLCBtaW5pbWl6ZSwgbWluaW1pemUtMiwgbWludXMtY2lyY2xlLCBtaW51cy1zcXVhcmUsIG1pbnVzLCBtb25pdG9yLCBtb29uLCBtb3JlLWhvcml6b250YWwsIG1vcmUtdmVydGljYWwsIG1vdmUsIG11c2ljLCBuYXZpZ2F0aW9uLTIsIG5hdmlnYXRpb24sIG9jdGFnb24sIHBhdXNlLWNpcmNsZSwgcGVyY2VudCwgcGx1cy1jaXJjbGUsIHBsdXMtc3F1YXJlLCBwbHVzLCBwb3dlciwgcmFkaW8sIHJzcywgc2VhcmNoLCBzZXJ2ZXIsIHNoYXJlLCBzaG9wcGluZy1iYWcsIHNpZGViYXIsIHNtYXJ0cGhvbmUsIHNtaWxlLCBzcXVhcmUsIHRhYmxlLTIsIHRhYmxldCwgdGFyZ2V0LCB0ZXJtaW5hbCwgdHJhc2gtMiwgdHJhc2gsIHRyaWFuZ2xlLCB0diwgdHlwZSwgdXBsb2FkLCB4LWNpcmNsZSwgeC1vY3RhZ29uLCB4LXNxdWFyZSwgeCwgem9vbS1pbiwgem9vbS1vdXQKClRoZSBNSVQgTGljZW5zZSAoTUlUKSAoZm9yIHRoZSBpY29ucyBsaXN0ZWQgYWJvdmUpCgpDb3B5cmlnaHQgKGMpIDIwMTMtcHJlc2VudCBDb2xlIEJlbWlzCgpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcgYSBjb3B5Cm9mIHRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRhdGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsCmluIHRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMKdG8gdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbApjb3BpZXMgb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMKZnVybmlzaGVkIHRvIGRvIHNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKClRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFsbApjb3BpZXMgb3Igc3Vic3RhbnRpYWwgcG9ydGlvbnMgb2YgdGhlIFNvZnR3YXJlLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksCkZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRQpBVVRIT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgSU4gVEhFClNPRlRXQVJFLgotLT48cGF0aCBkPSJNMTYgMjF2LTJhNCA0IDAgMCAwLTQtNEg2YTQgNCAwIDAgMC00IDR2MiI+PC9wYXRoPjxwYXRoIGQ9Ik0xNiAzLjEyOGE0IDQgMCAwIDEgMCA3Ljc0NCI+PC9wYXRoPjxwYXRoIGQ9Ik0yMiAyMXYtMmE0IDQgMCAwIDAtMy0zLjg3Ij48L3BhdGg+PGNpcmNsZSBjeD0iOSIgY3k9IjciIHI9IjQiPjwvY2lyY2xlPjwvc3ZnPg==\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Relationships</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Follow-ups</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    },
+    {
+      "id": 16,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 18,
+        "y": 17,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:8px\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOCIgaGVpZ2h0PSIxOCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNhOWJiZWYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjbGFzcz0ibHVjaWRlIGx1Y2lkZS10YXJnZXQgY2F0ZWdvcnktc3ltYm9sIiBhcmlhLWhpZGRlbj0idHJ1ZSIgZm9jdXNhYmxlPSJmYWxzZSI+PCEtLUlTQyBMaWNlbnNlCgpDb3B5cmlnaHQgKGMpIDIwMjYgTHVjaWRlIEljb25zIGFuZCBDb250cmlidXRvcnMKClBlcm1pc3Npb24gdG8gdXNlLCBjb3B5LCBtb2RpZnksIGFuZC9vciBkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUgZm9yIGFueQpwdXJwb3NlIHdpdGggb3Igd2l0aG91dCBmZWUgaXMgaGVyZWJ5IGdyYW50ZWQsIHByb3ZpZGVkIHRoYXQgdGhlIGFib3ZlCmNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2UgYXBwZWFyIGluIGFsbCBjb3BpZXMuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiBBTkQgVEhFIEFVVEhPUiBESVNDTEFJTVMgQUxMIFdBUlJBTlRJRVMKV0lUSCBSRUdBUkQgVE8gVEhJUyBTT0ZUV0FSRSBJTkNMVURJTkcgQUxMIElNUExJRUQgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFkgQU5EIEZJVE5FU1MuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1IgQkUgTElBQkxFIEZPUgpBTlkgU1BFQ0lBTCwgRElSRUNULCBJTkRJUkVDVCwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9SIEFOWSBEQU1BR0VTCldIQVRTT0VWRVIgUkVTVUxUSU5HIEZST00gTE9TUyBPRiBVU0UsIERBVEEgT1IgUFJPRklUUywgV0hFVEhFUiBJTiBBTgpBQ1RJT04gT0YgQ09OVFJBQ1QsIE5FR0xJR0VOQ0UgT1IgT1RIRVIgVE9SVElPVVMgQUNUSU9OLCBBUklTSU5HIE9VVCBPRgpPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRSBPRiBUSElTIFNPRlRXQVJFLgoK4oCULQoKVGhlIGZvbGxvd2luZyBMdWNpZGUgaWNvbnMgYXJlIGRlcml2ZWQgZnJvbSB0aGUgRmVhdGhlciBwcm9qZWN0OgoKYWlycGxheSwgYWxlcnQtY2lyY2xlLCBhbGVydC1vY3RhZ29uLCBhbGVydC10cmlhbmdsZSwgYXBlcnR1cmUsIGFycm93LWRvd24tY2lyY2xlLCBhcnJvdy1kb3duLWxlZnQsIGFycm93LWRvd24tcmlnaHQsIGFycm93LWRvd24sIGFycm93LWxlZnQtY2lyY2xlLCBhcnJvdy1sZWZ0LCBhcnJvdy1yaWdodC1jaXJjbGUsIGFycm93LXJpZ2h0LCBhcnJvdy11cC1jaXJjbGUsIGFycm93LXVwLWxlZnQsIGFycm93LXVwLXJpZ2h0LCBhcnJvdy11cCwgYXQtc2lnbiwgY2FsZW5kYXIsIGNhc3QsIGNoZWNrLCBjaGV2cm9uLWRvd24sIGNoZXZyb24tbGVmdCwgY2hldnJvbi1yaWdodCwgY2hldnJvbi11cCwgY2hldnJvbnMtZG93biwgY2hldnJvbnMtbGVmdCwgY2hldnJvbnMtcmlnaHQsIGNoZXZyb25zLXVwLCBjaXJjbGUsIGNsaXBib2FyZCwgY2xvY2ssIGNvZGUsIGNvbHVtbnMsIGNvbW1hbmQsIGNvbXBhc3MsIGNvcm5lci1kb3duLWxlZnQsIGNvcm5lci1kb3duLXJpZ2h0LCBjb3JuZXItbGVmdC1kb3duLCBjb3JuZXItbGVmdC11cCwgY29ybmVyLXJpZ2h0LWRvd24sIGNvcm5lci1yaWdodC11cCwgY29ybmVyLXVwLWxlZnQsIGNvcm5lci11cC1yaWdodCwgY3Jvc3NoYWlyLCBkYXRhYmFzZSwgZGl2aWRlLWNpcmNsZSwgZGl2aWRlLXNxdWFyZSwgZG9sbGFyLXNpZ24sIGRvd25sb2FkLCBleHRlcm5hbC1saW5rLCBmZWF0aGVyLCBmcm93biwgaGFzaCwgaGVhZHBob25lcywgaGVscC1jaXJjbGUsIGluZm8sIGl0YWxpYywga2V5LCBsYXlvdXQsIGxpZmUtYnVveSwgbGluay0yLCBsaW5rLCBsb2FkZXIsIGxvY2ssIGxvZy1pbiwgbG9nLW91dCwgbWF4aW1pemUsIG1laCwgbWluaW1pemUsIG1pbmltaXplLTIsIG1pbnVzLWNpcmNsZSwgbWludXMtc3F1YXJlLCBtaW51cywgbW9uaXRvciwgbW9vbiwgbW9yZS1ob3Jpem9udGFsLCBtb3JlLXZlcnRpY2FsLCBtb3ZlLCBtdXNpYywgbmF2aWdhdGlvbi0yLCBuYXZpZ2F0aW9uLCBvY3RhZ29uLCBwYXVzZS1jaXJjbGUsIHBlcmNlbnQsIHBsdXMtY2lyY2xlLCBwbHVzLXNxdWFyZSwgcGx1cywgcG93ZXIsIHJhZGlvLCByc3MsIHNlYXJjaCwgc2VydmVyLCBzaGFyZSwgc2hvcHBpbmctYmFnLCBzaWRlYmFyLCBzbWFydHBob25lLCBzbWlsZSwgc3F1YXJlLCB0YWJsZS0yLCB0YWJsZXQsIHRhcmdldCwgdGVybWluYWwsIHRyYXNoLTIsIHRyYXNoLCB0cmlhbmdsZSwgdHYsIHR5cGUsIHVwbG9hZCwgeC1jaXJjbGUsIHgtb2N0YWdvbiwgeC1zcXVhcmUsIHgsIHpvb20taW4sIHpvb20tb3V0CgpUaGUgTUlUIExpY2Vuc2UgKE1JVCkgKGZvciB0aGUgaWNvbnMgbGlzdGVkIGFib3ZlKQoKQ29weXJpZ2h0IChjKSAyMDEzLXByZXNlbnQgQ29sZSBCZW1pcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbiBhbGwKY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOIFRIRQpTT0ZUV0FSRS4KLS0+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiPjwvY2lyY2xlPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjYiPjwvY2lyY2xlPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjIiPjwvY2lyY2xlPjwvc3ZnPg==\" alt=\"\" aria-hidden=\"true\" width=\"24\" height=\"24\" /><strong style=\"font-size:16px;color:#dbe3e6\">Strategy</strong></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Goal progress</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div><div style=\"display:flex;justify-content:space-between;gap:12px;margin-top:6px;font-size:14px\"><span>Next actions</span><span style=\"color:#d6ad63;white-space:nowrap\">Unavailable</span></div>"
+      },
+      "description": "No private records are stored or queried. Unavailable means no verified private feed, not zero or complete."
+    }
+  ]
+}

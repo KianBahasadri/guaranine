@@ -48,6 +48,83 @@ Serve provides tailnet-only HTTPS with an automatically managed certificate. Mag
 
 The proxy reads its native Serve JSON from a whole-directory ConfigMap mount using `TS_SERVE_CONFIG`; Tailscale watches and reapplies changes. It runs in userspace without a TUN device, added capabilities, host networking or an operator. No NodePort, public ingress or custom DNS server is installed. The physical LAN firewall stays unchanged.
 
+## Personal Operating System
+
+The native **Personal Operating System · TV** and **Personal Operating System · Monitor** dashboards live in the **Personal Operating System · Operations** folder:
+
+- [TV view](https://monitoring.tail3a78b9.ts.net/d/personal-os-tv?orgId=1&kiosk&theme=dark), composed for 1920×1080.
+- [Monitor view](https://monitoring.tail3a78b9.ts.net/d/personal-os-monitor?orgId=1&kiosk&theme=dark), composed for 1440×900.
+
+Both use the same attention queries and existing `prometheus` datasource. TV adds space, source detail and a seven-day restart estimate table. They do not change the home dashboard, existing dashboards or Pi configuration. Remove `kiosk` from either URL to use Grafana's normal navigation.
+
+The four summaries show non-ready nodes, missing desired replicas, nodes above resource warnings, and unavailable expected telemetry feeds. The current-fault table covers active Deployment/StatefulSet/DaemonSet replica gaps, non-ready nodes, node pressure and pending PVCs. The seven-day timeline groups workloads by namespace, retains intermittent/recovered faults and restart activity, and omits currently inactive/deleted workloads and services with no observed faults. Five-minute display buckets retain the worst sampled state; readiness checks and restart counters are not application probes or a complete event log. History is limited by Prometheus retention and pod lifetime.
+
+Resource lines show only resources that reached a warning during the last 24 hours. The declared warning/critical thresholds are CPU and RAM **80/95%**, mounted disk **75/90%**, and I/O wait **10/25%**. These are dashboard attention settings, not alert rules. CPU and I/O use five-minute rates. Disk reports the fullest observed mounted block filesystem per node; the Pi uses its root filesystem. Healthy segments use quiet green, warnings amber and critical readings red; metric identity uses line patterns and hover labels. No forecasts are fabricated. Failed scrapes and samples older than 90 seconds are excluded from current readings. Missing data stays unavailable; a blank exception result only indicates no detected exceptions when collection is current.
+
+### Private source gaps
+
+On 2026-12-24, Grafana had the owner `admin` and existing `grafana-pi` Viewer accounts, and anonymous dashboard/query requests returned 401. The Viewer could query the existing Prometheus datasource directly. **This folder is an operational folder, not a private-data boundary.** No personal records or private adapters are embedded in these dashboard definitions or added to shared Prometheus.
+
+Learning & career, Executive assistant/today, Strategy, Health & coaching, Finance, Technology, Relationships and Safety & security explicitly report unavailable feeds. Linear remains the source of truth for task deadlines/actions; calendar commitments, goal milestones, relationship follow-ups and audit/restore evidence have no verified private dashboard ingestion. RunnerUp/openScale observations are not linked, sleep ingestion is unverified, and no personal finance/bank feed is connected. Existing spend caches are not exposed by this deployment. Unavailable does not mean zero, healthy or complete.
+
+The next hookup starts with an owner/authorized-TV-only **query** boundary, such as a separately restricted Grafana organization with a private datasource; hiding panels or restricting a folder alone is insufficient. Then connect the existing read-only Linear adapter and authorized source adapters, retaining source timestamps and freshness. Do not copy private records into Git or the shared datasource. Once safely ingested, render nightly sleep and weekly audit snapshots as discrete bars, weigh-ins as unconnected dots, and actual nonzero spend categories as a donut with its real total adjacent; budget overruns and upcoming payments remain separate exceptions. Sleep colors require evidence-backed or user-configured thresholds. No private values, thresholds or demo categories are supplied here.
+
+### Scoped import and rollback
+
+The two [dashboard JSON definitions](../kubernetes/dashboards/) are saved through the authenticated Grafana API and persist on Grafana's existing PVC. They are not mounted by the file provisioner. To reproduce or update just these dashboards, run from the repository root with the existing protected owner password; the code keeps it in memory and uses optimistic dashboard versions:
+
+```bash
+uv run --quiet --no-project --with-requirements requirements.txt python - <<'PY'
+import base64
+import json
+import os
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+base = 'https://monitoring.tail3a78b9.ts.net'
+state = Path(os.environ.get('GUARANINE_OPERATOR_DIR', Path.home() / '.local/state/guaranine-kairos'))
+password = (state / 'monitoring/admin-password').read_text().strip()
+auth = 'Basic ' + base64.b64encode(('admin:' + password).encode()).decode()
+
+def api(path, payload=None):
+    body = None if payload is None else json.dumps(payload).encode()
+    request = Request(base + path, body, headers={
+        'Authorization': auth, 'Content-Type': 'application/json',
+    })
+    with urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+folder = 'personal-operating-system'
+try:
+    saved_folder = api('/api/folders/' + folder)
+    assert saved_folder['title'] == 'Personal Operating System · Operations'
+except HTTPError as error:
+    if error.code != 404:
+        raise
+    api('/api/folders', {'uid': folder, 'title': 'Personal Operating System · Operations'})
+
+for uid in ('personal-os-tv', 'personal-os-monitor'):
+    dashboard = json.loads(Path('kubernetes/dashboards', uid + '.json').read_text())
+    try:
+        current = api('/api/dashboards/uid/' + uid)
+        assert current['meta']['folderUid'] == folder
+        assert current['dashboard']['title'] == dashboard['title']
+        dashboard.update(id=current['dashboard']['id'], version=current['dashboard']['version'])
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+    result = api('/api/dashboards/db', {
+        'dashboard': dashboard, 'folderUid': folder, 'overwrite': False,
+    })
+    print(base + result['url'])
+PY
+```
+
+After import, verify both UIDs, folder permissions and all panel queries as the owner and existing TV Viewer through the HTTPS endpoint, and check that anonymous dashboard/query access still fails. On 2026-12-24, authenticated login, both dashboard routes, saved definitions and all panel queries passed those API/HTTP checks; original dashboards and preferences were unchanged. Browser rendering, text-panel icon sanitization and physical readability at the two target resolutions could not be verified because no browser surface was available.
+
+Rollback deletes only `/api/dashboards/uid/personal-os-tv` and `/api/dashboards/uid/personal-os-monitor` with authenticated HTTP `DELETE`. Delete `/api/folders/personal-operating-system` only after confirming that folder is empty. Reimporting the version-controlled JSON restores them. No Kubernetes apply, service restart, cluster reconciliation or datasource/alert change is required for import or rollback. Restoring Grafana after loss of its PVC still follows the storage guidance below.
+
 ## Permissions and traffic
 
 The namespace enforces restricted Pod Security. All containers run as non-root, drop capabilities, refuse privilege escalation and use read-only root filesystems. Grafana has no mounted Kubernetes token. Its admin password and encryption key come from a Kubernetes Secret, generated outside Git in protected operator storage.
