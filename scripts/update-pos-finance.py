@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Publish an aggregate-only private Finance snapshot to the two POS panels."""
 import base64
+import csv
 import html
+import io
 import json
 import os
 import re
 import sys
+import time
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -15,6 +18,7 @@ from urllib.request import Request, urlopen
 BASE = "https://monitoring.tail3a78b9.ts.net"
 FOLDER = "personal-operating-system"
 UIDS = ("personal-os-tv", "personal-os-monitor")
+DATASOURCE = {"uid": "pos-inline-csv", "type": "grafana-testdata-datasource"}
 PALETTE = (
     "#62c8d8", "#8ba7c9", "#b9aaef", "#a6c9c5",
     "#95a4b9", "#b7a1c7", "#a7c3e0", "#c1bfb0",
@@ -64,74 +68,121 @@ def read_snapshot(stream):
     return start, end, currency, data["coverage"], source_as_of, sorted(result, key=lambda x: -x[1])
 
 
-def render(snapshot, heading, uid):
+def panel_models(snapshot, uid):
     start, end, currency, coverage, freshness, rows = snapshot
-    size = 15 if uid == UIDS[0] else 14
     total = sum((amount for _, amount in rows), Decimal(0))
-    money = lambda amount: f"{amount:,.2f}"
     period = f"{start:%b %d}–{end:%b %d, %Y}"
-    summary = f"{html.escape(currency)} {money(total)} classified spend · {html.escape(period)}"
-    if rows:
-        circles = ['<circle cx="60" cy="60" r="44" fill="none" stroke="#263137" stroke-width="24"/>']
-        offset = Decimal(0)
-        for (_, amount), color in zip(rows, PALETTE):
-            share = amount / total * 100
-            circles.append(
-                f'<circle cx="60" cy="60" r="44" fill="none" stroke="{color}" stroke-width="24" '
-                f'pathLength="100" stroke-dasharray="{share:.8f} {100-share:.8f}" '
-                f'stroke-dashoffset="{-offset:.8f}" transform="rotate(-90 60 60)"/>'
-            )
-            offset += share
-        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' + "".join(circles) + "</svg>"
-        encoded = base64.b64encode(svg.encode()).decode()
-        legend = "".join(
-            f'<div style="display:flex;align-items:center;gap:6px;line-height:17px">'
-            f'<span style="display:inline-block;width:9px;height:9px;flex-shrink:0;background:{color}"></span>'
-            f'<span style="flex:1;min-width:0;overflow-wrap:anywhere">{html.escape(name)}</span>'
-            f'<span style="font-variant-numeric:tabular-nums;white-space:nowrap">{money(amount)}</span></div>'
-            for (name, amount), color in zip(rows, PALETTE)
-        )
-        chart = (
-            f'<div style="display:flex;align-items:center;gap:12px;font-size:{size}px;margin:5px 0">'
-            f'<img style="width:106px;height:106px;flex-shrink:0" src="data:image/svg+xml;base64,{encoded}" '
-            f'alt="Donut of positive classified spending categories"/>'
-            f'<div style="flex:1">{legend}</div></div>'
-        )
-    else:
-        summary = f"No positive classified spending observed · {html.escape(period)}"
-        chart = ""
     completeness = "Partial coverage" if coverage == "partial" else "Complete source coverage"
     fresh = "Source freshness unknown" if freshness is None else f"Source as of {html.escape(freshness)}"
-    return (
-        heading + f'<div style="font-size:{size}px;color:#dbe3e6;font-weight:600">{summary}</div>' + chart
-        + f'<div style="font-size:11px;color:#d6ad63">{completeness} · {fresh}</div>'
-        + '<div style="font-size:11px;color:#849094">Posted expenses only; transfers, income and uncertain categories excluded.</div>'
+    size = 15 if uid == UIDS[0] else 14
+    description = (
+        "Private aggregate posted net expenses only. This is a dated snapshot, not a live bank feed. "
+        "Transfers, income and uncertain categories excluded."
     )
+    footer = {
+        "id": 17, "type": "text", "title": "", "transparent": True,
+        "options": {
+            "mode": "html",
+            "content": (
+                f'<div style="font-size:{size}px;color:#d6ad63;line-height:20px">'
+                f'{html.escape(period)} · {completeness} · {fresh}</div>'
+                f'<div style="font-size:{size}px;color:#849094;line-height:20px">'
+                'Posted expenses only; transfers, income and uncertain categories excluded.</div>'
+            ),
+        },
+        "description": description,
+    }
+    if not rows:
+        finance = {
+            "id": 12, "type": "text", "title": "Finance", "transparent": True,
+            "options": {"mode": "html", "content": '<p style="color:#849094">No positive classified spending observed.</p>'},
+            "description": description,
+        }
+        return finance, footer
+
+    # One wide row gives native pie slices the exact category names without transformations.
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow([name for name, _ in rows])
+    writer.writerow([format(amount, ".2f") for _, amount in rows])
+    finance = {
+        "id": 12, "type": "piechart", "transparent": True,
+        "title": f"Finance · {currency} {total:,.2f} classified net spend",
+        "description": description,
+        "datasource": DATASOURCE.copy(),
+        "targets": [{
+            "refId": "A", "datasource": DATASOURCE.copy(), "scenarioId": "csv_content",
+            "csvContent": stream.getvalue(),
+        }],
+        "fieldConfig": {
+            "defaults": {
+                "unit": "suffix: " + currency,
+                "decimals": 2,
+                "color": {"mode": "palette-classic"},
+                "custom": {"hideFrom": {"legend": False, "tooltip": False, "viz": False}},
+            },
+            "overrides": [
+                {"matcher": {"id": "byName", "options": name},
+                 "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": color}}]}
+                for (name, _), color in zip(rows, PALETTE)
+            ],
+        },
+        "options": {
+            "pieType": "donut",
+            "displayLabels": [],
+            "reduceOptions": {"values": False, "calcs": ["lastNotNull"], "fields": ""},
+            "sort": "desc",
+            "legend": {
+                "showLegend": True, "displayMode": "table", "placement": "right",
+                "values": ["value", "percent"], "width": 310 if uid == UIDS[0] else 275,
+            },
+            "tooltip": {"mode": "single", "sort": "none", "hideZeros": True},
+        },
+    }
+    return finance, footer
 
 
 def update_panel(dashboard, snapshot, uid):
     panels = dashboard["panels"]
-    finance = next(p for p in panels if p["id"] == 12 and p["type"] == "text")
-    if not re.search(r">Finance</strong>", finance["options"]["content"]):
+    existing = next(p for p in panels if p["id"] == 12)
+    if not (
+        existing["type"] == "text" and (
+            existing.get("title") == "Finance" or re.search(r">Finance</strong>", existing["options"]["content"])
+        ) or existing["type"] == "piechart" and existing.get("title", "").startswith("Finance · ")
+    ):
         raise ValueError("Finance panel identity changed.")
-    heading = finance["options"]["content"].split("</div>", 1)[0] + "</div>"
-    finance["options"]["content"] = render(snapshot, heading, uid)
-    finance["description"] = "Private aggregate-only snapshot, not a live feed. Currency, coverage and source freshness shown; no raw records or shared datasource."
-    grid = finance["gridPos"]
-    bottom = grid["y"] + grid["h"]
-    required = max(7, 3 + (len(snapshot[-1]) + 1) // 2)
-    delta = max(0, required - grid["h"])
-    grid["h"] += delta
-    for panel in panels:
-        if panel is not finance and panel["gridPos"]["y"] >= bottom:
-            panel["gridPos"]["y"] += delta
+    footer_existing = next((p for p in panels if p["id"] == 17), None)
+    if footer_existing is not None and (
+        footer_existing["type"] != "text" or "Private aggregate posted net expenses only" not in footer_existing.get("description", "")
+    ):
+        raise ValueError("Finance footer ID already in use.")
+
+    # Leave the operational top row intact. Finance occupies the left half;
+    # the remaining six areas form two columns of three compact panels.
+    areas = [10, 11, 13, 14, 15, 16]
+    operational = [p for p in panels if p["id"] not in (*areas, 12, 17)]
+    top = max(p["gridPos"]["y"] + p["gridPos"]["h"] for p in operational)
+    area_height = max(4, (len(snapshot[-1]) + 4) // 3)
+    finance, footer = panel_models(snapshot, uid)
+    finance["gridPos"] = {"x": 0, "y": top, "w": 12, "h": area_height * 3 - 2}
+    footer["gridPos"] = {"x": 0, "y": top + area_height * 3 - 2, "w": 12, "h": 2}
+    dashboard["panels"] = panels = [p for p in panels if p["id"] not in (12, 17)]
+    panels.extend([finance, footer])
+    for index, number in enumerate(areas):
+        item = next(p for p in panels if p["id"] == number)
+        item["gridPos"] = {
+            "x": 12 + (index % 2) * 6, "y": top + (index // 2) * area_height,
+            "w": 6, "h": area_height,
+        }
+    panels.sort(key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"]))
     for i, a in enumerate(panels):
         ga = a["gridPos"]
         for b in panels[i + 1:]:
             gb = b["gridPos"]
             if not (ga["x"] + ga["w"] <= gb["x"] or gb["x"] + gb["w"] <= ga["x"]
                     or ga["y"] + ga["h"] <= gb["y"] or gb["y"] + gb["h"] <= ga["y"]):
-                raise ValueError("Finance panel would overlap another panel.")
+                raise ValueError("Finance layout would overlap another panel.")
+    return finance
 
 
 def main():
@@ -168,6 +219,11 @@ def main():
     assert not api("/api/teams/search?perpage=100").get("teams")
     acl = api(f"/api/folders/{FOLDER}/permissions")
     assert sorted((x["userId"], x["permission"]) for x in acl) == [(owner, 4), (viewer, 1)]
+    ds = api("/api/datasources/uid/" + DATASOURCE["uid"])
+    assert ds["type"] == DATASOURCE["type"] and ds["uid"] == DATASOURCE["uid"]
+    assert not ds.get("jsonData") and not ds.get("secureJsonFields") and not ds.get("isDefault")
+    settings = api("/api/admin/settings")
+    assert settings["dataproxy"]["logging"] == "false" and settings["log"]["level"] != "debug"
     prepared = []
     for uid in UIDS:
         path = f"/api/dashboards/uid/{uid}"
@@ -179,7 +235,18 @@ def main():
         view = api(path, user="grafana-pi", password=pi)
         assert not view["meta"]["canEdit"]
         dashboard = live["dashboard"]
-        update_panel(dashboard, snapshot, uid)
+        panel = update_panel(dashboard, snapshot, uid)
+        if panel["type"] == "piechart":
+            now = int(time.time() * 1000)
+            query = {"queries": panel["targets"], "from": str(now - 300000), "to": str(now)}
+            for user, password in (("admin", admin), ("grafana-pi", pi)):
+                result = api("/api/ds/query", query, user=user, password=password)["results"]["A"]
+                assert result.get("status", 200) == 200
+                assert len(result["frames"]) == 1
+                frame = result["frames"][0]
+                assert [f["name"] for f in frame["schema"]["fields"]] == [name for name, _ in snapshot[-1]]
+                assert [f["type"] for f in frame["schema"]["fields"]] == ["number"] * len(snapshot[-1])
+                assert [Decimal(str(v[0])) for v in frame["data"]["values"]] == [amount for _, amount in snapshot[-1]]
         prepared.append((path, uid, dashboard))
     for path, uid, dashboard in prepared:
         saved = api("/api/dashboards/db", {"dashboard": dashboard, "folderUid": FOLDER,

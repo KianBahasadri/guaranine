@@ -1,6 +1,7 @@
 """Validate dashboard Finance rendering with synthetic aggregate data only."""
 
 import copy
+import csv
 import importlib.util
 import io
 import json
@@ -39,14 +40,26 @@ class FinanceSnapshotTests(unittest.TestCase):
                 original = copy.deepcopy(dashboard)
                 MODULE.update_panel(dashboard, snapshot, uid)
                 finance = next(panel for panel in dashboard["panels"] if panel["id"] == 12)
-                self.assertIn("data:image/svg+xml;base64,", finance["options"]["content"])
-                self.assertIn("Partial coverage · Source freshness unknown", finance["options"]["content"])
-                self.assertNotIn("Synthetic category 0<", finance["options"]["content"])
-                self.assertEqual(len(dashboard["panels"]), len(original["panels"]))
-                for new, old in zip(dashboard["panels"], original["panels"]):
-                    if new["id"] != 12:
-                        self.assertEqual({k: v for k, v in new.items() if k != "gridPos"},
-                                         {k: v for k, v in old.items() if k != "gridPos"})
+                footer = next(panel for panel in dashboard["panels"] if panel["id"] == 17)
+                self.assertEqual(finance["type"], "piechart")
+                self.assertEqual(finance["options"]["pieType"], "donut")
+                self.assertEqual(finance["gridPos"]["w"], 12)
+                self.assertEqual(finance["options"]["legend"]["placement"], "right")
+                self.assertEqual(finance["options"]["legend"]["values"], ["value", "percent"])
+                parsed = list(csv.reader(io.StringIO(finance["targets"][0]["csvContent"])))
+                self.assertEqual(len(parsed), 2)
+                self.assertEqual(parsed[0], [name for name, _ in snapshot[-1]])
+                self.assertEqual(parsed[1], [format(amount, ".2f") for _, amount in snapshot[-1]])
+                self.assertIn("Partial coverage · Source freshness unknown", footer["options"]["content"])
+                self.assertEqual(len(dashboard["panels"]), len(original["panels"]) + 1)
+                for old in original["panels"]:
+                    if old["id"] == 12:
+                        continue
+                    new = next(panel for panel in dashboard["panels"] if panel["id"] == old["id"])
+                    self.assertEqual({k: v for k, v in new.items() if k != "gridPos"},
+                                     {k: v for k, v in old.items() if k != "gridPos"})
+                    if old["id"] < 10:
+                        self.assertEqual(new["gridPos"], old["gridPos"])
                 updated = copy.deepcopy(dashboard)
                 MODULE.update_panel(dashboard, snapshot, uid)
                 self.assertEqual(dashboard, updated)
@@ -60,12 +73,13 @@ class FinanceSnapshotTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.parse(data)
 
-    def test_no_zero_donut_and_escapes_markup(self):
+    def test_no_zero_donut_and_csv_quoting(self):
         data = self.fixture()
-        data["categories"] = [{"category": "<Synthetic>", "amount": "0.00"}]
-        empty = MODULE.render(self.parse(data), "", MODULE.UIDS[0])
-        self.assertNotIn("data:image/svg+xml", empty)
+        data["categories"] = [{"category": "Synthetic, test", "amount": "0.00"}]
+        finance, _ = MODULE.panel_models(self.parse(data), MODULE.UIDS[0])
+        self.assertEqual(finance["type"], "text")
+        self.assertNotIn("targets", finance)
         data["categories"][0]["amount"] = "1.00"
-        content = MODULE.render(self.parse(data), "", MODULE.UIDS[0])
-        self.assertIn("&lt;Synthetic&gt;", content)
-        self.assertNotIn("<Synthetic>", content)
+        finance, _ = MODULE.panel_models(self.parse(data), MODULE.UIDS[0])
+        parsed = list(csv.reader(io.StringIO(finance["targets"][0]["csvContent"])))
+        self.assertEqual(parsed, [["Synthetic, test"], ["1.00"]])
