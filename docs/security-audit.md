@@ -12,7 +12,7 @@ ordinary service health.
 
 | Component | Finding at the start | Repository resolution |
 | --- | --- | --- |
-| qBittorrent VPN | A long-running root VPN sidecar has network-administration capabilities. Admission cannot contain code execution inside it. | Replaced by a short-lived initializer that exits before the application starts. Native incoming peers and seeding are preserved; a temporary setup capability remains. The [application guide](https://github.com/klever-lab/self-hosted/blob/main/docs/seeding.md#vpn-routing-and-pod-security) owns that exception. |
+| qBittorrent VPN | A long-running root VPN sidecar has network-administration capabilities. Admission cannot contain code execution inside it. | Replaced by a short-lived initializer that exits before the application starts. Native incoming peers and seeding are preserved; a temporary setup capability remains. The [application guide](https://github.com/KianBahasadri/self-hosted/blob/main/docs/seeding.md#vpn-routing-and-pod-security) owns that exception. |
 | OpenEBS helpers | Upstream requests fully privileged helpers with writable access to the storage parent directory. | Native admission removes privilege and confines each helper to its own claim directory. [Storage confinement](storage.md#permissions-and-network-access) owns the specification. |
 | OpenEBS controller | Its API permissions can otherwise request arbitrary host-mounted Pods or PVs. | Independent helper and PV admission blocks those requests; unused PV-delete permission is removed. |
 | Kairos node labelers | Broad host mounts, incomplete hardening and authority to change any Node object. | Generated readers are hardened, mounts narrowed, and real Pod-bound credentials limited to their own node's Kairos metadata. [Reader permissions](operations.md#operator-permissions-and-traffic) owns the details. |
@@ -62,4 +62,4 @@ existing claims retained their original identities and backing volumes.
 qBittorrent also rolled out successfully with the initializer completed and the
 application running without added capabilities. The live service showed active
 uploads and public incoming peers after the restart. See the
-[application verification record](https://github.com/klever-lab/self-hosted/blob/main/docs/seeding.md#live-initializer-verification-2026-11-17).
+[application verification record](https://github.com/KianBahasadri/self-hosted/blob/main/docs/seeding.md#live-initializer-verification-2026-11-17).

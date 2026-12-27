@@ -113,7 +113,7 @@ Use the [storage Terraform root](infra/ovh-storage/main.tf) to create the privat
 )
 ```
 
-With the same backend initialized, capture the sensitive `state_credentials` and `books_credentials` outputs with `terraform output -raw` directly into private mode-0600 files. Use the Books output as `books-s3.json` in the [self-hosted operator directory](https://github.com/klever-lab/self-hosted/blob/main/SETUP.md#books-object-storage). The state user has access to the controller state bucket and its `guaranine/ovh.tfstate` and `guaranine/ovh.tfstate.tflock` objects. Verify state reads and a locked Terraform plan with the new key before installing it as `ovh-s3-credentials` and updating the two S3 secrets in the GitHub environment.
+With the same backend initialized, capture the sensitive `state_credentials` and `books_credentials` outputs with `terraform output -raw` directly into private mode-0600 files. Use the Books output as `books-s3.json` in the [self-hosted operator directory](https://github.com/KianBahasadri/self-hosted/blob/main/SETUP.md#books-object-storage). The state user has access to the controller state bucket and its `guaranine/ovh.tfstate` and `guaranine/ovh.tfstate.tflock` objects. Verify state reads and a locked Terraform plan with the new key before installing it as `ovh-s3-credentials` and updating the two S3 secrets in the GitHub environment.
 
 ### GitHub environment
 
@@ -245,7 +245,7 @@ See [application storage](docs/storage.md) for the PVC workflow, permissions, lo
 
 ## Public WireGuard ingress
 
-The separate [self-hosted Friends VPN](https://github.com/klever-lab/self-hosted/blob/main/SETUP.md#public-friends-vpn)
+The separate [self-hosted Friends VPN](https://github.com/KianBahasadri/self-hosted/blob/main/SETUP.md#public-friends-vpn)
 owns the authenticated VPN workload and its fixed UDP NodePort. After deploying
 that application, opt in on the cloud controller:
 

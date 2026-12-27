@@ -9,7 +9,7 @@ kind: ServiceAccount
 metadata: {name: flux-unprivileged, namespace: flux-system}
 automountServiceAccountToken: false
 ---
-# Platform reconciler for klever-lab/guaranine manifests (cluster administrator boundary).
+# Platform reconciler for KianBahasadri/guaranine manifests (cluster administrator boundary).
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: guaranine-reconciler, namespace: flux-system}

@@ -3,7 +3,7 @@ kind: GitRepository
 metadata: {name: guaranine, namespace: flux-system}
 spec:
   interval: 1m
-  url: https://github.com/klever-lab/guaranine.git
+  url: https://github.com/KianBahasadri/guaranine.git
   ref: {branch: main}
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
