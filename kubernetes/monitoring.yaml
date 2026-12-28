@@ -396,7 +396,7 @@ data:
       "panels": [
         {
           "id": 1, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
-          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 6},
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 11},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {"refId": "A", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})"},
@@ -415,13 +415,18 @@ data:
             {"refId": "N", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_network_receive_bytes_total{pod!=\"\"}[5m]) + rate(container_network_transmit_bytes_total{pod!=\"\"}[5m]))"},
             {"refId": "O", "format": "table", "instant": true, "range": false, "expr": "sum by(node) (rate(container_fs_reads_bytes_total{id=\"/\"}[5m]) + rate(container_fs_writes_bytes_total{id=\"/\"}[5m]))"},
             {"refId": "P", "format": "table", "instant": true, "range": false, "expr": "sum by(node) (rate(container_network_receive_bytes_total{id=\"/\",interface!=\"lo\",interface!=\"cni0\",interface!=\"flannel.1\"}[5m]) + rate(container_network_transmit_bytes_total{id=\"/\",interface!=\"lo\",interface!=\"cni0\",interface!=\"flannel.1\"}[5m]))"},
-            {"refId": "Q", "format": "table", "instant": true, "range": false, "expr": "100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{id=\"/\"}[5m]))"}
+            {"refId": "Q", "format": "table", "instant": true, "range": false, "expr": "100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{id=\"/\"}[5m]))"},
+            {"refId": "R", "format": "table", "instant": true, "range": false, "expr": "max by(namespace,service,type) (kube_service_spec_type{type=~\"NodePort|LoadBalancer|ExternalName\"})"},
+            {"refId": "S", "format": "table", "instant": true, "range": false, "expr": "max by(namespace,ingress) (kube_ingress_info)"},
+            {"refId": "T", "format": "table", "instant": true, "range": false, "expr": "sum by(interface) (rate(container_network_receive_bytes_total{node=\"guaranine-controlplane\",id=\"/\",interface=~\"ens3|tailscale0\"}[5m]) + rate(container_network_transmit_bytes_total{node=\"guaranine-controlplane\",id=\"/\",interface=~\"ens3|tailscale0\"}[5m]))"},
+            {"refId": "U", "format": "table", "instant": true, "range": false, "expr": "max(up{job=\"grafana-pi\"})"},
+            {"refId": "V", "format": "table", "instant": true, "range": false, "expr": "sum by(node) (rate(container_network_receive_errors_total{id=\"/\"}[5m]) + rate(container_network_transmit_errors_total{id=\"/\"}[5m]) + rate(container_network_receive_packets_dropped_total{id=\"/\"}[5m]) + rate(container_network_transmit_packets_dropped_total{id=\"/\"}[5m]))"}
           ],
-          "options": {"mode": "fleet", "showHostIo": true, "dimSystemPods": true}
+          "options": {"mode": "net-topology", "showHostIo": true, "dimSystemPods": true}
         },
         {
           "id": 2, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
-          "gridPos": {"x": 0, "y": 6, "w": 4, "h": 7},
+          "gridPos": {"x": 0, "y": 11, "w": 4, "h": 7},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {"refId": "A", "expr": "max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})"},
@@ -824,7 +829,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.13.0"
+        "version": "0.14.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4695,12 +4700,22 @@ data:
             h('line', { x1: 12, x2: 12, y1: 17, y2: 21 })
           );
         }
+        if (name === 'router') {
+          return h('svg', svgProps,
+            h('rect', { width: 20, height: 8, x: 2, y: 14, rx: 2 }),
+            h('path', { d: 'M6.01 18H6' }),
+            h('path', { d: 'M10.01 18H10' }),
+            h('path', { d: 'M15 10v4' }),
+            h('path', { d: 'M17.84 7.17a4 4 0 0 0-5.66 0' }),
+            h('path', { d: 'M20.66 4.34a8 8 0 0 0-11.31 0' })
+          );
+        }
         return null;
       }
 
       // Unified Cluster Fleet + Tailscale Topology Mesh with Trust Boundary:
       // Band 1: Public Edge (pill + Globe) -> Cloud · OVH BHS5 (dashed zone + controlplane card)
-      //         -> Tailscale Mesh (chamfered hexagon + Shield) -> grafana-pi (pill + Monitor)
+      //         -> Tailscale Mesh (switch chassis + Router) -> grafana-pi (pill + Monitor)
       // Band 2: Full-width dashed Trust Boundary dividing Public/Cloud/Tailnet from Home Compute
       // Band 3: Home Compute worker row (real Cluster Fleet cards with nested 4-bar pod boxes)
       function renderNetTopologyPanel(series, width, height, hoverApi, hovered, options, light) {
@@ -4765,12 +4780,16 @@ data:
           }
         }
 
+        var cpOffline = controlplaneNode ? controlplaneNode.ready === false : true;
+        var cpDrops = controlplaneNode ? (nodeDrops[controlplaneNode.name] || 0) : 0;
         var totalPeers = allNodes.length + (piUp !== null ? 1 : 0);
         var onlinePeers = allNodes.filter(function (n) { return n.ready !== false; }).length + (piUp === true ? 1 : 0);
         var offlinePeers = totalPeers - onlinePeers;
-        var meshSev = offlinePeers > 0 ? 'danger' : (totalDrops > 0 ? 'caution' : 'nominal');
+        var meshSev = (onlinePeers === 0 || cpOffline || offlinePeers >= Math.ceil(totalPeers / 2))
+          ? 'danger'
+          : ((totalDrops > 0 || offlinePeers >= 2) ? 'caution' : 'nominal');
         var meshSt = sevStyle(meshSev, t);
-        var meshLabel = offlinePeers > 0 ? (offlinePeers + ' offline') : (onlinePeers + '/' + totalPeers + ' online');
+        var meshLabel = onlinePeers + '/' + totalPeers;
 
         var maxBps = Math.max(1024, ctrlIf.ts0Bps, ctrlIf.ens3Bps);
         for (var mb = 0; mb < allNodes.length; mb++) {
@@ -4902,18 +4921,8 @@ data:
         var cloudHdrH = 19;
         var cloudPadB = 5;
         var cloudH = topZoneH - 2;
-        var hubH = Math.min(topZoneH - 12, 82);
+        var hubH = 54;
         var hubTop = Math.round((topZoneH - hubH) / 2);
-
-        // True chamfered hexagon points (flat left/right flanks + sharp bottom vertex for wire fan-out)
-        var hexPts = [
-          (hubW * 0.5).toFixed(1) + ',1.5',
-          (hubW - 1.5).toFixed(1) + ',' + (hubH * 0.24).toFixed(1),
-          (hubW - 1.5).toFixed(1) + ',' + (hubH * 0.76).toFixed(1),
-          (hubW * 0.5).toFixed(1) + ',' + (hubH - 1.5).toFixed(1),
-          '1.5,' + (hubH * 0.76).toFixed(1),
-          '1.5,' + (hubH * 0.24).toFixed(1)
-        ].join(' ');
 
         function bezier(x1, y1, x2, y2) {
           var dy = (y2 - y1) * 0.55;
@@ -4938,8 +4947,6 @@ data:
           { title: 'Public Edge', subtitle: 'External internet boundary (ens3)', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, callout: { label: 'Firewall Policy:', text: 'Host firewalls block direct LAN traffic; private host-to-host connections use Tailscale.', severity: 'nominal' }, items: { heading: 'Exposed Services & Ingresses', entries: pubItems } }
         );
 
-        var cpOffline = controlplaneNode ? controlplaneNode.ready === false : true;
-        var cpDrops = controlplaneNode ? (nodeDrops[controlplaneNode.name] || 0) : 0;
         var cpLinkSev = cpOffline ? 'danger' : (cpDrops > 0 ? 'caution' : 'nominal');
         var cpLinkW = cpOffline ? 1.6 : Math.max(1.4, Math.min(4.5, 1.4 + (ctrlIf.ts0Bps / maxBps) * 3.1));
         var cpLinkRows = [
@@ -5039,9 +5046,9 @@ data:
                 h('rect', { x: cloudX + cloudW + gapW / 2 - 14, y: topMidY - 13, width: 28, height: 10, rx: 3, fill: t.canvas, fillOpacity: 0.9 }),
                 h('text', { x: cloudX + cloudW + gapW / 2, y: topMidY - 5, textAnchor: 'middle', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5 }, 'ts0')
               ) : null,
-              // Downward trunk stem from bottom vertex of Tailscale hexagon into Band 2
+              // Downward trunk stem from bottom of Tailscale switch chassis into Band 2
               h('line', {
-                x1: hubCx, y1: hubTop + hubH - 2, x2: hubCx, y2: topZoneH,
+                x1: hubCx, y1: hubTop + hubH, x2: hubCx, y2: topZoneH,
                 stroke: meshSev === 'danger' ? t.danger : (meshSev === 'caution' ? t.caution : t.controlSelected),
                 strokeWidth: 2,
                 strokeOpacity: 0.72,
@@ -5103,31 +5110,39 @@ data:
                 : h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: MONO_FONT, fontSize: '9.5px', color: t.danger, background: t.dangerSoft, borderRadius: '0px', border: '1px solid ' + t.danger } }, 'controlplane \u00b7 NO METRICS')
             ),
 
-            // 3. Tailscale Mesh — distinct chamfered hexagon SVG node + Lucide Shield
+            // 3. Tailscale Mesh — rectangular network switch / router chassis + Lucide Router + port LED strip
             h('div', {
               onMouseEnter: hubH.onMouseEnter, onMouseMove: hubH.onMouseMove, onMouseLeave: hubH.onMouseLeave, onClick: hubH.onClick,
               style: {
                 position: 'absolute', left: hubX + 'px', top: hubTop + 'px', width: hubW + 'px', height: hubH + 'px',
+                boxSizing: 'border-box',
+                background: meshSev === 'nominal' ? t.surfaceRaised : meshSt.bg,
+                border: '1px solid ' + (meshSev === 'nominal' ? t.lineStrong : meshSt.border),
+                borderRadius: meshSev === 'danger' ? '0px' : (meshSev === 'caution' ? '4px' : '6px'),
+                display: 'flex', flexDirection: 'column', justifyContent: 'space-between', overflow: 'hidden',
                 cursor: 'pointer'
               }
             },
-              h('svg', { width: hubW, height: hubH, viewBox: '0 0 ' + hubW + ' ' + hubH, style: { position: 'absolute', inset: 0, display: 'block', pointerEvents: 'none' } },
-                h('polygon', {
-                  points: hexPts,
-                  fill: meshSev === 'nominal' ? t.actionPrimary : meshSt.bg,
-                  stroke: meshSev === 'nominal' ? t.lineStrong : meshSt.border,
-                  strokeWidth: 1.25
-                })
+              h('div', {
+                style: { flex: 1, padding: '6px 10px 4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', minWidth: 0 }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
+                  h('span', { style: { color: meshSev === 'nominal' ? t.muted : meshSt.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('router', 14)),
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Tailscale'),
+                    h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.muted, whiteSpace: 'nowrap' } }, 'ts0 ' + fmtRate(ctrlIf.ts0Bps))
+                  )
+                ),
+                renderStatusBadge(meshLabel, meshSev === 'nominal' ? t.surface : meshSt.bg, meshSev === 'nominal' ? t.muted : meshSt.color, meshSev === 'nominal' ? '9999px' : meshSt.radius)
               ),
               h('div', {
-                style: { position: 'relative', zIndex: 1, width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px', padding: '8px 14px', boxSizing: 'border-box', textAlign: 'center' }
+                style: { height: '13px', flexShrink: 0, borderTop: '1px solid ' + t.line, background: t.surface, padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }
               },
-                h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
-                  h('span', { style: { color: meshSev === 'nominal' ? t.muted : meshSt.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('shield', 13)),
-                  h('span', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.1, whiteSpace: 'nowrap' } }, 'Tailscale')
-                ),
-                h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.muted, whiteSpace: 'nowrap' } }, 'ts0 ' + fmtRate(ctrlIf.ts0Bps)),
-                renderStatusBadge(meshLabel, meshSev === 'nominal' ? t.surface : meshSt.bg, meshSev === 'nominal' ? t.muted : meshSt.color, meshSev === 'nominal' ? '9999px' : meshSt.radius)
+                allNodes.map(function (n) {
+                  var ledColor = n.ready === false ? t.danger : ((nodeDrops[n.name] || 0) > 0 ? t.caution : t.controlSelected);
+                  return h('span', { key: 'led-' + n.name, style: { width: '6px', height: '4px', borderRadius: '1px', background: ledColor, display: 'block', flexShrink: 0 } });
+                }),
+                hasPi ? h('span', { key: 'led-pi', style: { width: '6px', height: '4px', borderRadius: '1px', background: piUp ? t.controlSelected : t.danger, display: 'block', flexShrink: 0 } }) : null
               )
             ),
 
@@ -5168,7 +5183,7 @@ data:
                 strokeOpacity: 0.9,
                 style: { pointerEvents: 'none' }
               }),
-              // Smooth Bézier links fanning from bottom vertex of Tailscale hexagon -> each Home Compute worker
+              // Smooth Bézier links fanning from bottom of Tailscale switch -> each Home Compute worker
               hostSlots.map(function (slot) {
                 var nd = slot.node;
                 var offline = nd.ready === false;

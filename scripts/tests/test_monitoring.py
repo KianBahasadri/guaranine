@@ -86,10 +86,11 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(fleet_panel['type'], 'guaranine-cluster-cards')
         self.assertEqual(fleet_panel['title'], '')
         self.assertIs(fleet_panel['transparent'], True)
+        self.assertEqual(fleet_panel['options'].get('mode'), 'net-topology')
         self.assertIs(fleet_panel['options'].get('showHostIo'), True)
         self.assertEqual(
             [target['refId'] for target in fleet_panel['targets']],
-            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q'],
+            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'],
         )
         events_panel = overview['panels'][1]
         self.assertEqual(events_panel['type'], 'guaranine-cluster-cards')
