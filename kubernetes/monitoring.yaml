@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.9.3"
+        "version": "0.9.4"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -1687,8 +1687,8 @@ data:
         var weighted = nodes.map(function (node) {
           return { item: node, value: Math.max(2.2, node.pods.length + 0.8) };
         });
-        var rects = squarify(weighted, 0, 0, width, treemapH, 1);
         var gutter = 4;
+        var rects = squarify(weighted, -gutter * 0.5, -gutter * 0.5, width + gutter, treemapH + gutter, 1);
         var headerH = 28;
 
         return h('div', {
@@ -4104,6 +4104,9 @@ data:
       }
 
       var plugin = new grafanaData.PanelPlugin(ClusterCardsPanel);
+      if (typeof plugin.setNoPadding === 'function') {
+        plugin.setNoPadding();
+      }
       plugin.setPanelOptions(function (builder) {
         return builder
           .addSelect({
