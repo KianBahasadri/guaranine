@@ -16,7 +16,6 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 BASE = "https://monitoring.tail3a78b9.ts.net"
-FOLDER = "personal-operating-system"
 UIDS = ("personal-os-tv", "personal-os-monitor")
 DATASOURCE = {"uid": "pos-inline-csv", "type": "grafana-testdata-datasource"}
 PALETTE = (
@@ -217,8 +216,6 @@ def main():
     assert all(u["login"] in {"admin", "grafana-pi"} for u in api("/api/users"))
     assert not api("/api/serviceaccounts/search?perpage=100").get("serviceAccounts")
     assert not api("/api/teams/search?perpage=100").get("teams")
-    acl = api(f"/api/folders/{FOLDER}/permissions")
-    assert sorted((x["userId"], x["permission"]) for x in acl) == [(owner, 4), (viewer, 1)]
     ds = api("/api/datasources/uid/" + DATASOURCE["uid"])
     assert ds["type"] == DATASOURCE["type"] and ds["uid"] == DATASOURCE["uid"]
     assert not ds.get("jsonData") and not ds.get("secureJsonFields") and not ds.get("isDefault")
@@ -228,8 +225,11 @@ def main():
     for uid in UIDS:
         path = f"/api/dashboards/uid/{uid}"
         live = api(path)
-        assert live["meta"]["folderUid"] == FOLDER
-        assert not api(path + "/permissions")
+        assert not live["meta"].get("folderUid")
+        acl = api(path + "/permissions")
+        assert sorted(
+            (x.get("userId"), x.get("role"), x.get("permission"), x.get("inherited")) for x in acl
+        ) == sorted([(owner, None, 4, False), (viewer, None, 1, False)])
         expect_denied(path, 401, user=None)
         expect_denied(path + "/public-dashboards", 404)
         view = api(path, user="grafana-pi", password=pi)
@@ -249,7 +249,7 @@ def main():
                 assert [Decimal(str(v[0])) for v in frame["data"]["values"]] == [amount for _, amount in snapshot[-1]]
         prepared.append((path, uid, dashboard))
     for path, uid, dashboard in prepared:
-        saved = api("/api/dashboards/db", {"dashboard": dashboard, "folderUid": FOLDER,
+        saved = api("/api/dashboards/db", {"dashboard": dashboard, "folderId": 0, "folderUid": "",
                                           "overwrite": False, "message": "Refresh private Finance snapshot"})
         assert saved["status"] == "success"
         assert api(path)["dashboard"]["panels"] == dashboard["panels"]

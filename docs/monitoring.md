@@ -40,7 +40,7 @@ The proxy reads its native Serve JSON from a whole-directory ConfigMap mount usi
 
 ## Personal Operating System
 
-The native **Personal Operating System · TV** and **Personal Operating System · Monitor** dashboards live in the **Personal Operating System · Operations** folder:
+The native **Personal Operating System · TV** and **Personal Operating System · Monitor** dashboards live at Grafana's top level (no folder):
 
 - [TV view](https://monitoring.tail3a78b9.ts.net/d/personal-os-tv?orgId=1&kiosk&theme=dark), composed for 1920×1080.
 - [Monitor view](https://monitoring.tail3a78b9.ts.net/d/personal-os-monitor?orgId=1&kiosk&theme=dark), composed for 1440×900.
@@ -53,11 +53,11 @@ Resource lines show only resources that reached a warning during the last 24 hou
 
 ### Private source gaps
 
-The Personal Operating System folder (UID `personal-operating-system`) is restricted to explicit owner `admin` (Admin permission) and `grafana-pi` (View permission). No generic Viewer or Editor role grants or dashboard-level overrides remain. On 2026-12-25, both authorized accounts could read the dashboards; anonymous requests returned 401 and a temporary unrelated authenticated Viewer was denied the dashboard APIs, search and version history. The temporary account was removed. Public sharing was not enabled. Recheck access before any private update; the Grafana server administrator retains inherent access.
+Both **Personal Operating System** dashboards are restricted via explicit per-dashboard permissions to owner `admin` (Admin permission) and `grafana-pi` (View permission), with no generic Viewer or Editor role grants. On 2026-12-28, the former `personal-operating-system` folder was emptied and removed while preserving those direct ACLs on both top-level dashboards; `grafana-pi` remained view-only and anonymous requests returned 401. Public sharing was not enabled. Recheck access before any private update; the Grafana server administrator retains inherent access.
 
-**Embedded dashboard snapshots are private to the restricted dashboard audience, not a private datasource.** The existing Viewer can still query shared Prometheus directly. Never publish personal values into that datasource, add them to Git, create public snapshots or widen the folder permissions. Other private feeds require an independently verified query boundary before live ingestion.
+**Embedded dashboard snapshots are private to the restricted dashboard audience, not a private datasource.** The existing Viewer can still query shared Prometheus directly. Never publish personal values into that datasource, add them to Git, create public snapshots or widen dashboard permissions. Other private feeds require an independently verified query boundary before live ingestion.
 
-The owner can update Finance using [the aggregate-only publisher](../scripts/update-pos-finance.py) from the authorized operator machine. Supply JSON through stdin (not command-line arguments), with fields `period_start`, `period_end` (ISO dates), `currency` (single ISO currency), `coverage` (partial or complete), `source_as_of` (timezone-aware ISO timestamp or null), and `categories` (list of broad `category` and nonnegative decimal `amount` objects). The publisher rejects other fields, excludes zero values, rechecks the folder and individual dashboard permissions and both accounts, and updates both existing Finance panels by optimistic dashboard version. The native Grafana donut sits in the left half of the lower dashboard area, with an exact amounts-and-percentages legend, classified total, currency, period, coverage and freshness. The six remaining responsibility panels form two compact columns to its right; the operational top row is unchanged. Each posted snapshot is a single CSV row embedded in a dashboard query, not a live bank feed. Only aggregated posted expenses are supported; transfers, income and uncertain categories are excluded before publishing. No real values are written to local files, Git, Prometheus or script output. The blank built-in TestData datasource (UID `pos-inline-csv`, type `grafana-testdata-datasource`, name `Personal OS inline values`, proxy access, not default, empty `jsonData`) processes only caller-supplied inline CSV; it stores no account or category values and does not grant any access to the restricted dashboards. The publisher verifies the blank config, non-debug Grafana logging, disabled data-proxy logging, anonymous denial, owner/Viewer permissions and actual query results without displaying them. The datasource can be recreated from those data-free properties if Grafana is restored. Do not pass raw transactions, account IDs or credentials; remove public sharing before publishing.
+The owner can update Finance using [the aggregate-only publisher](../scripts/update-pos-finance.py) from the authorized operator machine. Supply JSON through stdin (not command-line arguments), with fields `period_start`, `period_end` (ISO dates), `currency` (single ISO currency), `coverage` (partial or complete), `source_as_of` (timezone-aware ISO timestamp or null), and `categories` (list of broad `category` and nonnegative decimal `amount` objects). The publisher rejects other fields, excludes zero values, rechecks the top-level placement, explicit per-dashboard permissions and both accounts, and updates both existing Finance panels by optimistic dashboard version. The native Grafana donut sits in the left half of the lower dashboard area, with an exact amounts-and-percentages legend, classified total, currency, period, coverage and freshness. The six remaining responsibility panels form two compact columns to its right; the operational top row is unchanged. Each posted snapshot is a single CSV row embedded in a dashboard query, not a live bank feed. Only aggregated posted expenses are supported; transfers, income and uncertain categories are excluded before publishing. No real values are written to local files, Git, Prometheus or script output. The blank built-in TestData datasource (UID `pos-inline-csv`, type `grafana-testdata-datasource`, name `Personal OS inline values`, proxy access, not default, empty `jsonData`) processes only caller-supplied inline CSV; it stores no account or category values and does not grant any access to the restricted dashboards. The publisher verifies the blank config, non-debug Grafana logging, disabled data-proxy logging, anonymous denial, owner/Viewer permissions and actual query results without displaying them. The datasource can be recreated from those data-free properties if Grafana is restored. Do not pass raw transactions, account IDs or credentials; remove public sharing before publishing.
 
 Learning & career, Executive assistant/today, Strategy, Health & coaching, Technology, Relationships and Safety & security explicitly report unavailable feeds. Linear remains the source of truth for task deadlines/actions; calendar commitments, goal milestones, relationship follow-ups and audit/restore evidence have no verified private dashboard ingestion. RunnerUp/openScale observations are not linked, sleep ingestion is unverified, and no live personal finance feed is connected. Existing spend caches are not exposed by this deployment. Unavailable does not mean zero, healthy or complete.
 
@@ -89,35 +89,26 @@ def api(path, payload=None):
     with urlopen(request, timeout=60) as response:
         return json.load(response)
 
-folder = 'personal-operating-system'
-try:
-    saved_folder = api('/api/folders/' + folder)
-    assert saved_folder['title'] == 'Personal Operating System · Operations'
-except HTTPError as error:
-    if error.code != 404:
-        raise
-    api('/api/folders', {'uid': folder, 'title': 'Personal Operating System · Operations'})
-
 for uid in ('personal-os-tv', 'personal-os-monitor'):
     dashboard = json.loads(Path('kubernetes/dashboards', uid + '.json').read_text())
     try:
         current = api('/api/dashboards/uid/' + uid)
-        assert current['meta']['folderUid'] == folder
+        assert not current['meta'].get('folderUid')
         assert current['dashboard']['title'] == dashboard['title']
         dashboard.update(id=current['dashboard']['id'], version=current['dashboard']['version'])
     except HTTPError as error:
         if error.code != 404:
             raise
     result = api('/api/dashboards/db', {
-        'dashboard': dashboard, 'folderUid': folder, 'overwrite': False,
+        'dashboard': dashboard, 'folderId': 0, 'folderUid': '', 'overwrite': False,
     })
     print(base + result['url'])
 PY
 ```
 
-After import, verify both UIDs, folder permissions and all panel queries as the owner and existing TV Viewer through the HTTPS endpoint, and check that anonymous dashboard/query access still fails. On 2026-12-24, authenticated login, both dashboard routes, saved definitions and all panel queries passed those API/HTTP checks; original dashboards and preferences were unchanged. Browser rendering, text-panel icon sanitization and physical readability at the two target resolutions could not be verified because no browser surface was available.
+After import, verify both UIDs, explicit per-dashboard permissions (`admin` Admin, `grafana-pi` View) and all panel queries as the owner and existing TV Viewer through the HTTPS endpoint, and check that anonymous dashboard/query access still fails. On 2026-12-24, authenticated login, both dashboard routes, saved definitions and all panel queries passed those API/HTTP checks; original dashboards and preferences were unchanged. Browser rendering, text-panel icon sanitization and physical readability at the two target resolutions could not be verified because no browser surface was available.
 
-Rollback deletes only `/api/dashboards/uid/personal-os-tv` and `/api/dashboards/uid/personal-os-monitor` with authenticated HTTP `DELETE`. Delete `/api/folders/personal-operating-system` only after confirming that folder is empty. Reimporting the version-controlled JSON restores them. No Kubernetes apply, service restart, cluster reconciliation or datasource/alert change is required for import or rollback. Restoring Grafana after loss of its PVC still follows the storage guidance below.
+Rollback deletes only `/api/dashboards/uid/personal-os-tv` and `/api/dashboards/uid/personal-os-monitor` with authenticated HTTP `DELETE`. Reimporting the version-controlled JSON restores them. No Kubernetes apply, service restart, cluster reconciliation or datasource/alert change is required for import or rollback. Restoring Grafana after loss of its PVC still follows the storage guidance below.
 
 ## Permissions and traffic
 
