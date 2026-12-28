@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.10.0"
+        "version": "0.11.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -865,6 +865,7 @@ data:
             accent: '#006f7c',
             derived: '#63559b',
             derivedSoft: 'rgba(99, 85, 155, 0.12)',
+            shadowSmall: '0 2px 6px rgba(23, 32, 39, 0.08)',
             shadowLarge: '0 16px 36px rgba(23, 32, 39, 0.12)'
           };
         }
@@ -889,6 +890,7 @@ data:
           accent: '#62c8d8',
           derived: '#b9aaef',
           derivedSoft: 'rgba(185, 170, 239, 0.14)',
+          shadowSmall: '0 2px 6px rgba(0, 0, 0, 0.25)',
           shadowLarge: '0 16px 40px rgba(0, 0, 0, 0.42)'
         };
       }
@@ -1599,6 +1601,7 @@ data:
           onMouseEnter: handlers.onMouseEnter,
           onMouseMove: handlers.onMouseMove,
           onMouseLeave: handlers.onMouseLeave,
+          onClick: handlers.onClick,
           style: {
             position: 'absolute',
             left: (podRect.x + gutter * 0.5) + 'px',
@@ -1712,6 +1715,7 @@ data:
             onMouseEnter: nh.onMouseEnter,
             onMouseMove: nh.onMouseMove,
             onMouseLeave: nh.onMouseLeave,
+            onClick: nh.onClick,
             style: {
               position: 'absolute',
               left: (rect.x + gutter * 0.5) + 'px',
@@ -1725,6 +1729,7 @@ data:
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
+              cursor: 'pointer',
               transition: 'border-color 100ms ease'
             }
           },
@@ -2147,6 +2152,7 @@ data:
                   onMouseEnter: eh.onMouseEnter,
                   onMouseMove: eh.onMouseMove,
                   onMouseLeave: eh.onMouseLeave,
+                  onClick: eh.onClick,
                   style: {
                     display: 'flex',
                     alignItems: 'center',
@@ -2155,7 +2161,7 @@ data:
                     background: rowBg,
                     border: '1px solid ' + rowBorder,
                     borderRadius: rowRadius,
-                    cursor: 'default',
+                    cursor: 'pointer',
                     flexShrink: 0,
                     minWidth: 0
                   }
@@ -2448,6 +2454,7 @@ data:
             onMouseEnter: lh.onMouseEnter,
             onMouseMove: lh.onMouseMove,
             onMouseLeave: lh.onMouseLeave,
+            onClick: lh.onClick,
             style: {
               flex: 1,
               minWidth: 0,
@@ -2455,7 +2462,7 @@ data:
               background: bg,
               border: '1px solid ' + border,
               borderRadius: radius,
-              cursor: 'default',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -2543,6 +2550,7 @@ data:
                   onMouseEnter: fh.onMouseEnter,
                   onMouseMove: fh.onMouseMove,
                   onMouseLeave: fh.onMouseLeave,
+                  onClick: fh.onClick,
                   style: {
                     display: 'flex',
                     alignItems: 'center',
@@ -2553,7 +2561,7 @@ data:
                     border: '1px solid ' + border,
                     borderRadius: radius,
                     minWidth: 0,
-                    cursor: 'default'
+                    cursor: 'pointer'
                   }
                 },
                   h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
@@ -3014,14 +3022,16 @@ data:
                   style: { cursor: 'pointer' },
                   onMouseEnter: lh.onMouseEnter,
                   onMouseMove: lh.onMouseMove,
-                  onMouseLeave: lh.onMouseLeave
+                  onMouseLeave: lh.onMouseLeave,
+                  onClick: lh.onClick
                 });
               }),
               h('rect', {
                 x: nowX, y: padT, width: fcW, height: innerH, fill: 'transparent', style: { cursor: 'pointer' },
                 onMouseEnter: fcHover.onMouseEnter,
                 onMouseMove: fcHover.onMouseMove,
-                onMouseLeave: fcHover.onMouseLeave
+                onMouseLeave: fcHover.onMouseLeave,
+                onClick: fcHover.onClick
               }),
               h('text', { x: padL, y: plotH - 3, textAnchor: 'start', fill: t.faint, fontSize: '8.5px', fontFamily: MONO_FONT }, fmtShortDate(allTMin) + ' / ' + fmtShortDate(recTMin)),
               h('text', { x: nowX, y: plotH - 3, textAnchor: 'middle', fill: t.muted, fontSize: '8.5px', fontFamily: MONO_FONT }, 'Now'),
@@ -3232,6 +3242,7 @@ data:
                   onMouseEnter: wh.onMouseEnter,
                   onMouseMove: wh.onMouseMove,
                   onMouseLeave: wh.onMouseLeave,
+                  onClick: wh.onClick,
                   style: {
                     width: '8px',
                     height: bh + 'px',
@@ -3285,14 +3296,16 @@ data:
                   style: { cursor: 'pointer' },
                   onMouseEnter: lh.onMouseEnter,
                   onMouseMove: lh.onMouseMove,
-                  onMouseLeave: lh.onMouseLeave
+                  onMouseLeave: lh.onMouseLeave,
+                  onClick: lh.onClick
                 });
               }),
               h('rect', {
                 x: nowX, y: padT, width: fcW, height: innerH, fill: 'transparent', style: { cursor: 'pointer' },
                 onMouseEnter: fcHover.onMouseEnter,
                 onMouseMove: fcHover.onMouseMove,
-                onMouseLeave: fcHover.onMouseLeave
+                onMouseLeave: fcHover.onMouseLeave,
+                onClick: fcHover.onClick
               }),
               h('text', { x: padL, y: plotH - 3, textAnchor: 'start', fill: t.faint, fontSize: '8.5px', fontFamily: MONO_FONT }, fmtShortDate(allTMin) + ' / ' + fmtShortDate(recTMin)),
               h('text', { x: nowX, y: plotH - 3, textAnchor: 'middle', fill: t.muted, fontSize: '8.5px', fontFamily: MONO_FONT }, 'Now'),
@@ -3420,7 +3433,8 @@ data:
                   style: { cursor: 'pointer' },
                   onMouseEnter: lh.onMouseEnter,
                   onMouseMove: lh.onMouseMove,
-                  onMouseLeave: lh.onMouseLeave
+                  onMouseLeave: lh.onMouseLeave,
+                  onClick: lh.onClick
                 });
               }),
               h('text', { x: padL, y: plotH - 3, textAnchor: 'start', fill: t.faint, fontSize: '8.5px', fontFamily: MONO_FONT }, shown[0].dateStr),
@@ -3670,7 +3684,8 @@ data:
                     style: { cursor: 'pointer' },
                     onMouseEnter: lh.onMouseEnter,
                     onMouseMove: lh.onMouseMove,
-                    onMouseLeave: lh.onMouseLeave
+                    onMouseLeave: lh.onMouseLeave,
+                  onClick: lh.onClick
                   })
                 );
               }),
@@ -3684,7 +3699,8 @@ data:
                 x: nowX, y: padT, width: fcW, height: innerH, fill: 'transparent', style: { cursor: 'pointer' },
                 onMouseEnter: fcHover.onMouseEnter,
                 onMouseMove: fcHover.onMouseMove,
-                onMouseLeave: fcHover.onMouseLeave
+                onMouseLeave: fcHover.onMouseLeave,
+                onClick: fcHover.onClick
               }),
               h('text', { x: padL, y: plotH - 3, textAnchor: 'start', fill: t.faint, fontSize: '8.5px', fontFamily: MONO_FONT }, fmtShortDate(allTMin) + ' / ' + fmtShortDate(recTMin)),
               h('text', { x: nowX, y: plotH - 3, textAnchor: 'middle', fill: t.muted, fontSize: '8.5px', fontFamily: MONO_FONT }, 'Now'),
@@ -3799,6 +3815,7 @@ data:
                   onMouseEnter: hh.onMouseEnter,
                   onMouseMove: hh.onMouseMove,
                   onMouseLeave: hh.onMouseLeave,
+                  onClick: hh.onClick,
                   style: {
                     padding: '5px 7px',
                     background: st.bg,
@@ -3807,7 +3824,7 @@ data:
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '3px',
-                    cursor: 'default',
+                    cursor: 'pointer',
                     flexShrink: 0,
                     minWidth: 0
                   }
@@ -3892,6 +3909,7 @@ data:
               onMouseEnter: hh.onMouseEnter,
               onMouseMove: hh.onMouseMove,
               onMouseLeave: hh.onMouseLeave,
+                  onClick: hh.onClick,
               style: {
                 padding: '5px 7px',
                 background: isFlagged ? st.bg : t.surfaceRaised,
@@ -3901,7 +3919,7 @@ data:
                 flexDirection: 'column',
                 gap: '4px',
                 flexShrink: 0,
-                cursor: 'default'
+                cursor: 'pointer'
               }
             },
               h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', minWidth: 0 } },
@@ -4029,6 +4047,7 @@ data:
               onMouseEnter: hh.onMouseEnter,
               onMouseMove: hh.onMouseMove,
               onMouseLeave: hh.onMouseLeave,
+                  onClick: hh.onClick,
               style: {
                 display: 'grid',
                 gridTemplateColumns: gridCols,
@@ -4037,7 +4056,7 @@ data:
                 padding: '3.5px 6px',
                 borderRadius: '4px',
                 background: isFlagged ? (it.severity === 'danger' ? t.dangerSoft : t.cautionSoft) : (idx % 2 === 1 ? t.surfaceRaised : 'transparent'),
-                cursor: 'default',
+                cursor: 'pointer',
                 flexShrink: 0,
                 minWidth: 0
               }
@@ -4115,6 +4134,7 @@ data:
               onMouseEnter: hh.onMouseEnter,
               onMouseMove: hh.onMouseMove,
               onMouseLeave: hh.onMouseLeave,
+                  onClick: hh.onClick,
               style: {
                 flex: 1,
                 minHeight: 0,
@@ -4127,7 +4147,7 @@ data:
                 justifyContent: 'space-between',
                 gap: '3px',
                 overflow: 'hidden',
-                cursor: 'default'
+                cursor: 'pointer'
               }
             },
               h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
@@ -4205,16 +4225,16 @@ data:
             left = (pr.right + 8 + cardW <= vw - 8)
               ? (pr.right + 8)
               : (pr.left - cardW - 8);
-            left = Math.max(8, Math.min(Math.max(8, vw - cardW - 8), left));
+            left = Math.max(12, Math.min(Math.max(12, vw - cardW - 12), left));
             var anchorTop = (typeof tooltip.rowTop === 'number') ? tooltip.rowTop : pr.top;
-            top = Math.max(8, Math.min(Math.max(8, vh - estH - 8), anchorTop));
+            top = Math.max(12, Math.min(Math.max(12, vh - estH - 12), anchorTop));
           } else {
             var cx = typeof tooltip.clientX === 'number' ? tooltip.clientX : 0;
             var cy = typeof tooltip.clientY === 'number' ? tooltip.clientY : 0;
             left = (cx + offset + cardW <= vw - 8) ? (cx + offset) : (cx - cardW - offset);
-            left = Math.max(8, Math.min(Math.max(8, vw - cardW - 8), left));
+            left = Math.max(12, Math.min(Math.max(12, vw - cardW - 12), left));
             top = (cy + offset + estH <= vh - 8) ? (cy + offset) : (cy - estH - offset);
-            top = Math.max(8, Math.min(Math.max(8, vh - estH - 8), top));
+            top = Math.max(12, Math.min(Math.max(12, vh - estH - 12), top));
           }
           cardStyle = {
             position: 'fixed',
@@ -4227,8 +4247,8 @@ data:
             background: t.surfaceRaised,
             border: '1px solid ' + t.lineStrong,
             borderRadius: '4px',
-            boxShadow: t.shadowLarge,
-            padding: '12px',
+            boxShadow: t.shadowSmall,
+            padding: '10px 12px',
             color: t.ink,
             fontSize: '12px',
             fontFamily: UI_FONT
@@ -4254,8 +4274,8 @@ data:
             background: t.surfaceRaised,
             border: '1px solid ' + t.lineStrong,
             borderRadius: '4px',
-            boxShadow: t.shadowLarge,
-            padding: '12px',
+            boxShadow: t.shadowSmall,
+            padding: '10px 12px',
             color: t.ink,
             fontSize: '12px',
             fontFamily: UI_FONT
@@ -4272,7 +4292,7 @@ data:
           var listBadgeColor = listSev === 'danger' ? t.danger : (listSev === 'caution' ? t.caution : t.muted);
           var listBadgeRadius = listSev === 'danger' ? '0px' : (listSev === 'caution' ? '4px' : '9999px');
           var listItems = tooltip.items || [];
-          return finish(h('div', { style: cardStyle },
+          return finish(h('div', { role: 'tooltip', style: cardStyle },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', paddingBottom: '6px', borderBottom: '1px solid ' + t.line } },
               h('span', { style: { fontSize: '13px', fontWeight: 600, color: t.inkStrong } }, tooltip.title),
               renderStatusBadge(String(listItems.length), listBadgeBg, listBadgeColor, listBadgeRadius)
@@ -4294,7 +4314,7 @@ data:
           var hBg = hSev === 'danger' ? t.dangerSoft : (hSev === 'caution' ? t.cautionSoft : t.surface);
           var hColor = hSev === 'danger' ? t.danger : (hSev === 'caution' ? t.caution : t.muted);
           var hRadius = hSev === 'danger' ? '0px' : (hSev === 'caution' ? '4px' : '9999px');
-          return finish(h('div', { style: cardStyle },
+          return finish(h('div', { role: 'tooltip', style: cardStyle },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', paddingBottom: '6px', borderBottom: '1px solid ' + t.line } },
               h('span', { style: { fontSize: '12.5px', fontWeight: 600, color: t.inkStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }, tooltip.title),
               tooltip.badge ? renderStatusBadge(tooltip.badge, hBg, hColor, hRadius) : null
@@ -4327,7 +4347,7 @@ data:
             statusRadius = '4px';
           }
 
-          return finish(h('div', { style: cardStyle },
+          return finish(h('div', { role: 'tooltip', style: cardStyle },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' } },
               h('span', {
                 style: { fontSize: '13px', fontWeight: 600, color: t.inkStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }
@@ -4384,7 +4404,7 @@ data:
           }
         }
 
-        return finish(h('div', { style: cardStyle },
+        return finish(h('div', { role: 'tooltip', style: cardStyle },
           h('div', {
             style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid ' + t.line }
           },
@@ -4410,17 +4430,1035 @@ data:
         ));
       }
 
+      var GATEWAY_POD_NAMES = {
+        'monitoring-proxy': 'Serve (HTTPS)',
+        'edge': 'Tailscale Edge',
+        'friends-vpn-portal': 'VPN Portal',
+        'mail-inbound-tunnel': 'Inbound Tunnel',
+        'friends-vpn': 'WireGuard NodePort'
+      };
+
+      function matchPodBase(podName) {
+        var s = shortPodName(podName || '');
+        return s;
+      }
+
+      function buildNetworkModel(series) {
+        var nodesMap = {};
+        function ensureNode(name) {
+          if (!name) {
+            return null;
+          }
+          if (!nodesMap[name]) {
+            nodesMap[name] = {
+              name: name,
+              shortName: shortHostName(name),
+              ready: true,
+              rxBps: 0,
+              txBps: 0,
+              dropsErrs: 0,
+              pods: [],
+              gateways: []
+            };
+          }
+          return nodesMap[name];
+        }
+
+        var readyRows = extractRows(series, 'A');
+        for (var i = 0; i < readyRows.length; i++) {
+          var nr = readyRows[i];
+          if (!nr.node) { continue; }
+          var n = ensureNode(nr.node);
+          n.ready = nr._value >= 1;
+        }
+
+        var podsMap = {};
+        var nsMap = {};
+        function ensureNs(name) {
+          if (!nsMap[name]) {
+            nsMap[name] = { name: name, pods: [], netPolCount: 0, psa: 'unset', hostNetCount: 0, exposedCount: 0 };
+          }
+          return nsMap[name];
+        }
+
+        var podRows = extractRows(series, 'B');
+        for (var i2 = 0; i2 < podRows.length; i2++) {
+          var pr = podRows[i2];
+          if (!pr.pod) { continue; }
+          var ns = pr.namespace || 'default';
+          var pk = ns + '/' + pr.pod;
+          if (podsMap[pk]) { continue; }
+          var sn = matchPodBase(pr.pod);
+          var podObj = {
+            key: pk,
+            namespace: ns,
+            name: pr.pod,
+            shortName: sn,
+            node: pr.node || '',
+            phase: pr.phase || 'Running',
+            hostNetwork: pr.host_network === 'true',
+            priorityClass: pr.priority_class || '',
+            rxBps: 0,
+            txBps: 0,
+            dropsErrs: 0,
+            gatewayRole: GATEWAY_POD_NAMES[sn] || null
+          };
+          podsMap[pk] = podObj;
+          var nsObj = ensureNs(ns);
+          nsObj.pods.push(podObj);
+          if (podObj.hostNetwork) { nsObj.hostNetCount++; }
+          var host = ensureNode(pr.node);
+          if (host) {
+            host.pods.push(podObj);
+            if (podObj.gatewayRole && host.gateways.indexOf(sn) === -1) {
+              host.gateways.push(sn);
+            }
+          }
+        }
+
+        var nRxRows = extractRows(series, 'C');
+        for (var i3 = 0; i3 < nRxRows.length; i3++) {
+          if (nRxRows[i3].node && nRxRows[i3]._value !== null) {
+            ensureNode(nRxRows[i3].node).rxBps = nRxRows[i3]._value;
+          }
+        }
+        var nTxRows = extractRows(series, 'D');
+        for (var i4 = 0; i4 < nTxRows.length; i4++) {
+          if (nTxRows[i4].node && nTxRows[i4]._value !== null) {
+            ensureNode(nTxRows[i4].node).txBps = nTxRows[i4]._value;
+          }
+        }
+
+        var pRxRows = extractRows(series, 'E');
+        for (var i5 = 0; i5 < pRxRows.length; i5++) {
+          var rk = (pRxRows[i5].namespace || 'default') + '/' + (pRxRows[i5].pod || '');
+          if (podsMap[rk] && pRxRows[i5]._value !== null) {
+            podsMap[rk].rxBps = pRxRows[i5]._value;
+          }
+        }
+        var pTxRows = extractRows(series, 'F');
+        for (var i6 = 0; i6 < pTxRows.length; i6++) {
+          var tk = (pTxRows[i6].namespace || 'default') + '/' + (pTxRows[i6].pod || '');
+          if (podsMap[tk] && pTxRows[i6]._value !== null) {
+            podsMap[tk].txBps = pTxRows[i6]._value;
+          }
+        }
+        var dropRows = extractRows(series, 'G');
+        for (var i7 = 0; i7 < dropRows.length; i7++) {
+          var dk = (dropRows[i7].namespace || 'default') + '/' + (dropRows[i7].pod || '');
+          if (podsMap[dk] && dropRows[i7]._value !== null) {
+            podsMap[dk].dropsErrs = dropRows[i7]._value;
+            var hostD = nodesMap[podsMap[dk].node];
+            if (hostD) { hostD.dropsErrs += dropRows[i7]._value; }
+          }
+        }
+
+        var exposedSvcs = [];
+        var svcRows = extractRows(series, 'H');
+        for (var i8 = 0; i8 < svcRows.length; i8++) {
+          var sr = svcRows[i8];
+          if (!sr.service || sr._value < 1) { continue; }
+          var sNs = sr.namespace || 'default';
+          ensureNs(sNs).exposedCount++;
+          exposedSvcs.push({ namespace: sNs, name: sr.service, type: sr.type || 'Exposed' });
+        }
+
+        var ingresses = [];
+        var ingRows = extractRows(series, 'I');
+        for (var i9 = 0; i9 < ingRows.length; i9++) {
+          var ir = ingRows[i9];
+          if (!ir.ingress) { continue; }
+          var iNs = ir.namespace || 'default';
+          ensureNs(iNs).exposedCount++;
+          ingresses.push({ namespace: iNs, name: ir.ingress });
+        }
+
+        var npRows = extractRows(series, 'J');
+        for (var j1 = 0; j1 < npRows.length; j1++) {
+          if (npRows[j1].namespace) {
+            ensureNs(npRows[j1].namespace).netPolCount += (npRows[j1]._value || 0);
+          }
+        }
+
+        var psaRows = extractRows(series, 'K');
+        for (var j2 = 0; j2 < psaRows.length; j2++) {
+          if (psaRows[j2].namespace && psaRows[j2].label_pod_security_kubernetes_io_enforce) {
+            ensureNs(psaRows[j2].namespace).psa = psaRows[j2].label_pod_security_kubernetes_io_enforce;
+          }
+        }
+
+        var ctrlIf = { ens3Bps: 0, ts0Bps: 0 };
+        var ifRows = extractRows(series, 'L');
+        for (var j3 = 0; j3 < ifRows.length; j3++) {
+          var ifn = ifRows[j3].interface || '';
+          var val = ifRows[j3]._value || 0;
+          if (ifn === 'ens3') { ctrlIf.ens3Bps += val; }
+          if (ifn === 'tailscale0') { ctrlIf.ts0Bps += val; }
+        }
+
+        var piUp = null;
+        var piRows = extractRows(series, 'M');
+        if (piRows.length) {
+          piUp = piRows[0]._value >= 1;
+        }
+
+        var nodes = Object.keys(nodesMap).map(function (k) { return nodesMap[k]; });
+        nodes.sort(function (a, b) {
+          if (a.shortName === 'controlplane') { return -1; }
+          if (b.shortName === 'controlplane') { return 1; }
+          if (a.ready !== b.ready) { return a.ready ? -1 : 1; }
+          return a.shortName.localeCompare(b.shortName);
+        });
+
+        var namespaces = Object.keys(nsMap).map(function (k) { return nsMap[k]; }).sort(function (a, b) {
+          return a.name.localeCompare(b.name);
+        });
+
+        var pods = Object.keys(podsMap).map(function (k) { return podsMap[k]; });
+        return {
+          nodes: nodes,
+          controlplane: nodesMap['guaranine-controlplane'] || nodes[0] || null,
+          workers: nodes.filter(function (n) { return n.shortName !== 'controlplane'; }),
+          namespaces: namespaces,
+          nsMap: nsMap,
+          pods: pods,
+          exposedSvcs: exposedSvcs,
+          ingresses: ingresses,
+          ctrlIf: ctrlIf,
+          piUp: piUp
+        };
+      }
+
+      function makePodEntries(pods, nodeReady, light) {
+        var sorted = pods.slice().sort(function (a, b) { return (b.rxBps + b.txBps) - (a.rxBps + a.txBps); });
+        return sorted.map(function (p) {
+          var bad = !nodeReady || p.phase === 'Failed' || p.phase === 'Unknown';
+          var warn = !bad && (p.phase === 'Pending' || p.dropsErrs > 0);
+          return {
+            label: p.namespace + '/' + p.shortName,
+            value: bad ? 'DOWN' : (p.phase === 'Pending' ? 'Pending' : fmtRate(p.rxBps + p.txBps)),
+            meta: p.gatewayRole || (p.hostNetwork ? 'hostNetwork' : ''),
+            severity: bad ? 'danger' : (warn ? 'caution' : 'nominal')
+          };
+        });
+      }
+
+      function renderNetTopologyPanel(series, width, height, hoverApi, light) {
+        var t = getTokens(light);
+        var m = buildNetworkModel(series);
+        var totalNodes = m.nodes.length + (m.piUp !== null ? 1 : 0);
+        var onlineNodes = m.nodes.filter(function (n) { return n.ready; }).length + (m.piUp === true ? 1 : 0);
+        var offlineNodes = totalNodes - onlineNodes;
+        var totalDrops = 0;
+        for (var d = 0; d < m.nodes.length; d++) { totalDrops += m.nodes[d].dropsErrs; }
+        var topSev = offlineNodes > 0 ? 'danger' : (totalDrops > 0 ? 'caution' : 'nominal');
+        var topBadge = offlineNodes > 0 ? (offlineNodes + ' offline') : (onlineNodes + '/' + totalNodes + ' online');
+        var topStyle = sevStyle(topSev, t);
+
+        var svgW = Math.max(240, width - 16);
+        var svgH = Math.max(120, height - 34);
+        var col1X = 12;
+        var col1W = Math.min(156, Math.max(106, svgW * 0.19));
+        var col2X = col1X + col1W + Math.max(28, svgW * 0.08);
+        var col2W = Math.min(168, Math.max(114, svgW * 0.21));
+        var hubX = col2X + col2W + Math.max(28, svgW * 0.07);
+        var hubW = Math.min(138, Math.max(96, svgW * 0.16));
+        var col3X = hubX + hubW + Math.max(30, svgW * 0.08);
+        var col3W = Math.max(110, svgW - col3X - 10);
+
+        var peers = m.workers.map(function (w) {
+          return { kind: 'node', name: w.shortName, fullName: w.name, ready: w.ready, rxBps: w.rxBps, txBps: w.txBps, dropsErrs: w.dropsErrs, pods: w.pods, gateways: w.gateways };
+        });
+        if (m.piUp !== null) {
+          peers.push({ kind: 'pi', name: 'grafana-pi', fullName: 'grafana-pi (kiosk)', ready: m.piUp, rxBps: 0, txBps: 0, dropsErrs: 0, pods: [], gateways: ['kiosk'] });
+        }
+
+        var midY = svgH / 2;
+        var boxH = 58;
+        var pubBox = { x: col1X, y: midY - boxH / 2, w: col1W, h: boxH };
+        var cpBox = { x: col2X, y: midY - boxH / 2, w: col2W, h: boxH };
+        var hubBox = { x: hubX, y: midY - 34, w: hubW, h: 68 };
+
+        var pGap = 6;
+        var pCount = Math.max(1, peers.length);
+        var pH = Math.max(28, Math.min(46, (svgH - 12 - (pCount - 1) * pGap) / pCount));
+        var stackH = pCount * pH + (pCount - 1) * pGap;
+        var stackTop = Math.max(6, (svgH - stackH) / 2);
+
+        var maxPeerBps = Math.max(1024, m.ctrlIf.ts0Bps);
+        for (var mx = 0; mx < peers.length; mx++) {
+          var tot = peers[mx].rxBps + peers[mx].txBps;
+          if (tot > maxPeerBps) { maxPeerBps = tot; }
+        }
+
+        function bezier(x1, y1, x2, y2) {
+          var dx = (x2 - x1) * 0.5;
+          return 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' C' + (x1 + dx).toFixed(1) + ',' + y1.toFixed(1) + ' ' + (x2 - dx).toFixed(1) + ',' + y2.toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1);
+        }
+
+        var pubRows = [
+          { label: 'ens3 Combined', value: fmtRate(m.ctrlIf.ens3Bps) },
+          { label: 'Exposed Services', value: String(m.exposedSvcs.length) },
+          { label: 'Ingresses', value: String(m.ingresses.length) }
+        ];
+        var pubItems = m.exposedSvcs.map(function (s) {
+          return { label: s.namespace + '/' + s.name, value: s.type, severity: s.type === 'LoadBalancer' ? 'danger' : 'caution' };
+        }).concat(m.ingresses.map(function (ig) {
+          return { label: ig.namespace + '/' + ig.name, value: 'Ingress', severity: 'danger' };
+        }));
+        var pubH = hoverApi.custom(
+          { kind: 'health', title: 'Public Edge', badge: m.exposedSvcs.length + m.ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: m.ingresses.length > 0 ? 'danger' : (m.exposedSvcs.length > 0 ? 'caution' : 'nominal'), rows: pubRows, note: 'Traffic entering or leaving the OVH controlplane public interface (ens3).' },
+          { title: 'Public Edge', subtitle: 'OVH ens3 & external exposure', badge: m.exposedSvcs.length + m.ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: m.ingresses.length > 0 ? 'danger' : (m.exposedSvcs.length > 0 ? 'caution' : 'nominal'), rows: pubRows, callout: { label: 'Boundary Note:', text: 'Host firewalls block direct LAN communication; private inter-host traffic uses Tailscale.', severity: 'nominal' }, items: { heading: 'Non-ClusterIP Services & Ingresses', entries: pubItems } }
+        );
+
+        var cp = m.controlplane;
+        var cpSev = cp && !cp.ready ? 'danger' : (cp && cp.dropsErrs > 0 ? 'caution' : 'nominal');
+        var cpRows = [
+          { label: 'Status', value: cp && cp.ready ? 'Ready' : 'Offline' },
+          { label: 'ens3', value: fmtRate(m.ctrlIf.ens3Bps) },
+          { label: 'tailscale0', value: fmtRate(m.ctrlIf.ts0Bps) },
+          { label: 'Pods', value: String(cp ? cp.pods.length : 0) }
+        ];
+        var cpH = hoverApi.custom(
+          { kind: 'health', title: 'controlplane (OVH)', badge: cp && cp.ready ? 'READY' : 'OFFLINE', severity: cpSev, rows: cpRows, note: 'Click for host pods and interfaces.' },
+          { title: cp ? cp.name : 'controlplane', subtitle: 'Cloud control-plane VM (ens3 + tailscale0)', badge: cp && cp.ready ? 'READY' : 'OFFLINE', severity: cpSev, rows: cpRows, items: cp ? { heading: 'Pods (' + cp.pods.length + ')', entries: makePodEntries(cp.pods, cp.ready, light) } : null }
+        );
+
+        var hubRows = [
+          { label: 'tailscale0 Rate', value: fmtRate(m.ctrlIf.ts0Bps) },
+          { label: 'Online Peers', value: onlineNodes + ' / ' + totalNodes },
+          { label: 'Drops / Errors', value: totalDrops.toFixed(2) + '/s' }
+        ];
+        var hubH = hoverApi.custom(
+          { kind: 'health', title: 'Tailscale Mesh', badge: topBadge, severity: topSev, rows: hubRows, note: 'Encrypted WireGuard overlay across all Guaranine hosts.' },
+          { title: 'Tailscale Mesh', subtitle: 'Encrypted overlay (tailscale0)', badge: topBadge, severity: topSev, rows: hubRows, callout: offlineNodes > 0 ? { label: 'Peer Offline:', text: offlineNodes + ' mesh peer(s) are currently unreachable or NotReady.', severity: 'danger' } : null, items: { heading: 'Mesh Peers', entries: m.nodes.map(function (n) { return { label: n.name, value: n.ready ? fmtRate(n.rxBps + n.txBps) : 'OFFLINE', meta: n.gateways.join(', '), severity: n.ready ? (n.dropsErrs > 0 ? 'caution' : 'nominal') : 'danger' }; }) } }
+        );
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          h('div', {
+            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
+          },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Cluster & Tailscale Topology'),
+            renderStatusBadge(topBadge, topStyle.bg, topStyle.color, topSev === 'nominal' ? '9999px' : topStyle.radius)
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', overflow: 'hidden' } },
+            h('svg', { width: svgW, height: svgH, viewBox: '0 0 ' + svgW + ' ' + svgH, style: { display: 'block', width: '100%', height: '100%' } },
+              // Public -> controlplane link
+              h('path', {
+                d: bezier(pubBox.x + pubBox.w, midY, cpBox.x, midY),
+                fill: 'none',
+                stroke: m.exposedSvcs.length > 0 ? t.caution : t.controlSelected,
+                strokeWidth: Math.max(1.5, Math.min(4.5, 1.5 + (m.ctrlIf.ens3Bps / maxPeerBps) * 3)),
+                strokeOpacity: m.exposedSvcs.length > 0 ? 0.72 : 0.65
+              }),
+              // controlplane -> Tailscale Mesh link
+              h('path', {
+                d: bezier(cpBox.x + cpBox.w, midY, hubBox.x, midY),
+                fill: 'none',
+                stroke: t.controlSelected,
+                strokeWidth: Math.max(1.8, Math.min(5, 1.8 + (m.ctrlIf.ts0Bps / maxPeerBps) * 3.2)),
+                strokeOpacity: 0.75
+              }),
+              // Tailscale Mesh -> Worker / Pi links
+              peers.map(function (peer, idx) {
+                var py = stackTop + idx * (pH + pGap) + pH / 2;
+                var pRate = peer.rxBps + peer.txBps;
+                var pSev = !peer.ready ? 'danger' : (peer.dropsErrs > 0 ? 'caution' : 'nominal');
+                var stroke = pSev === 'danger' ? t.danger : (pSev === 'caution' ? t.caution : t.controlSelected);
+                var sw = !peer.ready ? 1.6 : Math.max(1.4, Math.min(4.5, 1.4 + (pRate / maxPeerBps) * 3));
+                var edgeRows = [
+                  { label: 'Path', value: 'Tailscale \u2194 ' + peer.name },
+                  { label: 'State', value: peer.ready ? 'Connected' : 'Offline' },
+                  { label: 'Rate', value: peer.kind === 'pi' ? '\u2014' : fmtRate(pRate) },
+                  { label: 'Drops / Err', value: peer.dropsErrs.toFixed(2) + '/s' }
+                ];
+                var eh = hoverApi.custom(
+                  { kind: 'health', title: 'Link: ' + peer.name, badge: peer.ready ? 'UP' : 'DOWN', severity: pSev, rows: edgeRows, note: 'Click for link details.' },
+                  { title: 'Tailscale \u2194 ' + peer.name, subtitle: 'Encrypted WireGuard peer path', badge: peer.ready ? 'UP' : 'DOWN', severity: pSev, rows: edgeRows, callout: !peer.ready ? { label: 'Peer Unreachable:', text: peer.fullName + ' is NotReady or offline on the tailnet.', severity: 'danger' } : null }
+                );
+                return h('path', {
+                  key: 'lnk-' + peer.name,
+                  d: bezier(hubBox.x + hubBox.w, midY, col3X, py),
+                  fill: 'none',
+                  stroke: stroke,
+                  strokeWidth: sw,
+                  strokeDasharray: !peer.ready ? '5 4' : undefined,
+                  strokeOpacity: !peer.ready ? 0.85 : 0.62,
+                  style: { cursor: 'pointer' },
+                  onMouseEnter: eh.onMouseEnter,
+                  onMouseMove: eh.onMouseMove,
+                  onMouseLeave: eh.onMouseLeave,
+                  onClick: eh.onClick
+                });
+              }),
+              // Public Edge Node
+              h('g', { style: { cursor: 'pointer' }, onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick },
+                h('rect', { x: pubBox.x, y: pubBox.y, width: pubBox.w, height: pubBox.h, rx: m.ingresses.length > 0 ? 0 : (m.exposedSvcs.length > 0 ? 4 : 6), fill: m.ingresses.length > 0 ? t.dangerSoft : (m.exposedSvcs.length > 0 ? t.cautionSoft : t.surfaceRaised), stroke: m.ingresses.length > 0 ? t.danger : (m.exposedSvcs.length > 0 ? t.caution : t.lineStrong), strokeWidth: 1 }),
+                h('text', { x: pubBox.x + 10, y: pubBox.y + 20, fill: t.inkStrong, fontSize: '11.5px', fontWeight: 700, fontFamily: UI_FONT }, 'Public Edge'),
+                h('text', { x: pubBox.x + 10, y: pubBox.y + 35, fill: t.muted, fontSize: '9.5px', fontFamily: MONO_FONT }, 'ens3 ' + fmtRate(m.ctrlIf.ens3Bps)),
+                h('text', { x: pubBox.x + 10, y: pubBox.y + 49, fill: m.exposedSvcs.length > 0 ? t.caution : t.faint, fontSize: '9px', fontFamily: MONO_FONT }, m.exposedSvcs.length + ' NodePort \u00b7 ' + m.ingresses.length + ' Ing')
+              ),
+              // Controlplane Node
+              h('g', { style: { cursor: 'pointer' }, onMouseEnter: cpH.onMouseEnter, onMouseMove: cpH.onMouseMove, onMouseLeave: cpH.onMouseLeave, onClick: cpH.onClick },
+                h('rect', { x: cpBox.x, y: cpBox.y, width: cpBox.w, height: cpBox.h, rx: cpSev === 'danger' ? 0 : (cpSev === 'caution' ? 4 : 6), fill: cpSev === 'danger' ? t.dangerSoft : (cpSev === 'caution' ? t.cautionSoft : t.surfaceRaised), stroke: cpSev === 'danger' ? t.danger : (cpSev === 'caution' ? t.caution : t.lineStrong), strokeWidth: 1 }),
+                h('text', { x: cpBox.x + 10, y: cpBox.y + 20, fill: t.inkStrong, fontSize: '11.5px', fontWeight: 700, fontFamily: UI_FONT }, 'controlplane'),
+                h('text', { x: cpBox.x + 10, y: cpBox.y + 35, fill: t.muted, fontSize: '9.5px', fontFamily: MONO_FONT }, 'OVH BHS5 \u00b7 ' + (cp ? cp.pods.length : 0) + ' pods'),
+                h('text', { x: cpBox.x + 10, y: cpBox.y + 49, fill: t.faint, fontSize: '9px', fontFamily: MONO_FONT }, 'ts0 ' + fmtRate(m.ctrlIf.ts0Bps))
+              ),
+              // Tailscale Hub Node
+              h('g', { style: { cursor: 'pointer' }, onMouseEnter: hubH.onMouseEnter, onMouseMove: hubH.onMouseMove, onMouseLeave: hubH.onMouseLeave, onClick: hubH.onClick },
+                h('rect', { x: hubBox.x, y: hubBox.y, width: hubBox.w, height: hubBox.h, rx: topSev === 'danger' ? 0 : 6, fill: topSev === 'danger' ? t.dangerSoft : t.actionPrimary, stroke: topSev === 'danger' ? t.danger : t.lineStrong, strokeWidth: 1 }),
+                h('text', { x: hubBox.x + hubBox.w / 2, y: hubBox.y + 24, textAnchor: 'middle', fill: t.inkStrong, fontSize: '11.5px', fontWeight: 700, fontFamily: UI_FONT }, 'Tailscale'),
+                h('text', { x: hubBox.x + hubBox.w / 2, y: hubBox.y + 39, textAnchor: 'middle', fill: t.muted, fontSize: '9.5px', fontFamily: MONO_FONT }, 'tailscale0'),
+                h('text', { x: hubBox.x + hubBox.w / 2, y: hubBox.y + 54, textAnchor: 'middle', fill: topSev === 'danger' ? t.danger : t.muted, fontSize: '9px', fontFamily: MONO_FONT }, onlineNodes + '/' + totalNodes + ' online')
+              ),
+              // Worker / Pi Nodes
+              peers.map(function (peer, idx) {
+                var py = stackTop + idx * (pH + pGap);
+                var pSev = !peer.ready ? 'danger' : (peer.dropsErrs > 0 ? 'caution' : 'nominal');
+                var pSt = sevStyle(pSev, t);
+                var pRateText = peer.kind === 'pi' ? (peer.ready ? 'kiosk up' : 'kiosk down') : (!peer.ready ? 'OFFLINE' : ('\u2193' + fmtRate(peer.rxBps) + ' \u2191' + fmtRate(peer.txBps)));
+                var pRows = [
+                  { label: 'Status', value: peer.ready ? 'Ready' : 'Offline' },
+                  { label: 'Rx / Tx', value: peer.kind === 'pi' ? '\u2014' : (fmtRate(peer.rxBps) + ' / ' + fmtRate(peer.txBps)) },
+                  { label: 'Pods', value: peer.kind === 'pi' ? 'external kiosk' : String(peer.pods.length) },
+                  { label: 'Drops / Err', value: peer.dropsErrs.toFixed(2) + '/s' }
+                ];
+                var ph = hoverApi.custom(
+                  { kind: 'health', title: peer.name, badge: peer.ready ? 'UP' : 'OFFLINE', severity: pSev, rows: pRows, note: peer.gateways.length ? ('Gateways: ' + peer.gateways.join(', ')) : 'Click for full details.' },
+                  { title: peer.fullName, subtitle: peer.gateways.length ? ('Gateways: ' + peer.gateways.join(', ')) : 'Tailscale worker node', badge: peer.ready ? 'READY' : 'OFFLINE', severity: pSev, rows: pRows, items: peer.pods.length ? { heading: 'Pods (' + peer.pods.length + ')', entries: makePodEntries(peer.pods, peer.ready, light) } : null }
+                );
+                return h('g', { key: 'peer-' + peer.name, style: { cursor: 'pointer' }, onMouseEnter: ph.onMouseEnter, onMouseMove: ph.onMouseMove, onMouseLeave: ph.onMouseLeave, onClick: ph.onClick },
+                  h('rect', { x: col3X, y: py, width: col3W, height: pH, rx: pSev === 'danger' ? 0 : (pSev === 'caution' ? 4 : 6), fill: pSev === 'nominal' ? t.surfaceRaised : pSt.bg, stroke: pSt.border, strokeWidth: 1 }),
+                  h('text', { x: col3X + 8, y: py + pH / 2 + 3.5, fill: pSev === 'danger' ? t.danger : t.inkStrong, fontSize: '11px', fontWeight: 600, fontFamily: UI_FONT }, peer.name),
+                  h('text', { x: col3X + col3W - 8, y: py + pH / 2 + 3.5, textAnchor: 'end', fill: pSev === 'danger' ? t.danger : (pSev === 'caution' ? t.caution : t.muted), fontSize: '9px', fontFamily: MONO_FONT }, pRateText)
+                );
+              })
+            )
+          )
+        );
+      }
+
+      function renderNetBoundaryPanel(series, width, height, hoverApi, light) {
+        var t = getTokens(light);
+        var m = buildNetworkModel(series);
+        var pubItems = [
+          { label: 'controlplane ens3', value: fmtRate(m.ctrlIf.ens3Bps), severity: 'nominal', detail: 'Public cloud VM interface. Host firewall drops unsolicited traffic.' }
+        ];
+        for (var s = 0; s < m.exposedSvcs.length; s++) {
+          var svc = m.exposedSvcs[s];
+          pubItems.push({ label: svc.namespace + '/' + svc.name, value: svc.type, severity: svc.type === 'LoadBalancer' ? 'danger' : 'caution', detail: 'Non-ClusterIP Service reachable outside default pod networking.' });
+        }
+        for (var ig = 0; ig < m.ingresses.length; ig++) {
+          var ing = m.ingresses[ig];
+          pubItems.push({ label: ing.namespace + '/' + ing.name, value: 'Ingress', severity: 'danger', detail: 'Ingress routes external HTTP/HTTPS traffic into the cluster.' });
+        }
+        var tunnelPods = m.pods.filter(function (p) { return p.shortName === 'mail-inbound-tunnel'; });
+        for (var tp = 0; tp < tunnelPods.length; tp++) {
+          pubItems.push({ label: tunnelPods[tp].namespace + '/' + tunnelPods[tp].shortName, value: tunnelPods[tp].phase, severity: tunnelPods[tp].phase === 'Running' ? 'nominal' : 'caution', detail: 'Outbound tunnel bridging external mail traffic into mail-inbound-bridge.' });
+        }
+
+        var tailnetItems = [];
+        var gwPods = m.pods.filter(function (p) { return p.gatewayRole && p.shortName !== 'mail-inbound-tunnel'; });
+        var seenGw = {};
+        for (var g = 0; g < gwPods.length; g++) {
+          var gp = gwPods[g];
+          var gk = gp.namespace + '/' + gp.shortName;
+          if (seenGw[gk]) { continue; }
+          seenGw[gk] = true;
+          var nsInfo = m.nsMap[gp.namespace];
+          var pendingInNs = nsInfo ? nsInfo.pods.filter(function (xp) { return xp.phase !== 'Running'; }).length : 0;
+          var gSev = gp.phase !== 'Running' ? 'danger' : (pendingInNs > 0 ? 'caution' : 'nominal');
+          tailnetItems.push({ label: gk, value: gp.gatewayRole, severity: gSev, ns: gp.namespace, detail: gp.phase + ' on ' + shortHostName(gp.node) + (pendingInNs > 0 ? (' \u00b7 ' + pendingInNs + ' non-Running pod(s) in namespace') : '') });
+        }
+        if (m.piUp !== null) {
+          tailnetItems.push({ label: 'grafana-pi', value: m.piUp ? 'kiosk up' : 'kiosk down', severity: m.piUp ? 'nominal' : 'danger', detail: 'Tailnet-only Grafana display kiosk.' });
+        }
+
+        var systemExempt = { 'kube-system': true, 'kube-public': true, 'kube-node-lease': true };
+        var nsItems = m.namespaces.map(function (ns) {
+          var noNp = ns.name !== 'kube-system' && ns.netPolCount === 0;
+          var priv = !systemExempt[ns.name] && ns.psa !== 'restricted';
+          var sev = (noNp || ns.hostNetCount > 0) ? 'danger' : (priv ? 'caution' : 'nominal');
+          return { ns: ns, severity: sev, noNp: noNp, priv: priv };
+        });
+
+        function chip(label, value, severity, modalSpec, ttRows) {
+          var st = sevStyle(severity, t);
+          var isFlag = severity !== 'nominal';
+          var ch = hoverApi.custom(
+            { kind: 'health', title: label, badge: value, severity: severity, rows: ttRows, note: 'Click for details.' },
+            modalSpec
+          );
+          return h('div', {
+            key: label + value,
+            onMouseEnter: ch.onMouseEnter,
+            onMouseMove: ch.onMouseMove,
+            onMouseLeave: ch.onMouseLeave,
+            onClick: ch.onClick,
+            style: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '4px 7px',
+              background: isFlag ? st.bg : t.surface,
+              border: '1px solid ' + st.border,
+              borderRadius: st.radius,
+              cursor: 'pointer',
+              maxWidth: '100%'
+            }
+          },
+            h('span', { style: { fontSize: '10.5px', fontWeight: 600, color: severity === 'danger' ? t.danger : (isFlag ? t.inkStrong : t.ink), fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, label),
+            h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: isFlag ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, value)
+          );
+        }
+
+        var warnCnt = nsItems.filter(function (x) { return x.severity !== 'nominal'; }).length + m.exposedSvcs.length + m.ingresses.length;
+        var bSev = nsItems.some(function (x) { return x.severity === 'danger'; }) || m.ingresses.length > 0 ? 'danger' : (warnCnt > 0 ? 'caution' : 'nominal');
+        var bSt = sevStyle(bSev, t);
+
+        function tier(title, sub, borderCol, children) {
+          return h('div', {
+            style: { flex: '1 1 auto', minHeight: 0, background: t.surfaceRaised, border: '1px solid ' + borderCol, borderRadius: '6px', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' }
+          },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexShrink: 0 } },
+              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: t.muted, letterSpacing: '0.04em' } }, title),
+              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, sub)
+            ),
+            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start', gap: '4px' } }, children)
+          );
+        }
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          h('div', { style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 } },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Trust-Boundary Map'),
+            renderStatusBadge(warnCnt > 0 ? (warnCnt + ' review') : 'Isolated', bSt.bg, bSt.color, bSev === 'nominal' ? '9999px' : bSt.radius)
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' } },
+            tier('PUBLIC INTERNET', m.exposedSvcs.length + ' svc \u00b7 ' + m.ingresses.length + ' ing', (m.exposedSvcs.length || m.ingresses.length) ? t.caution : t.line, pubItems.map(function (it) {
+              var r = [{ label: 'Boundary', value: 'Public Internet' }, { label: 'Detail', value: it.value }];
+              return chip(it.label, it.value, it.severity, { title: it.label, subtitle: 'Public Internet Boundary', badge: it.value, severity: it.severity, rows: r, callout: { label: 'Exposure:', text: it.detail, severity: it.severity } }, r);
+            })),
+            tier('TAILNET MESH (tailscale0)', tailnetItems.length + ' gateways', t.line, tailnetItems.map(function (it) {
+              var r = [{ label: 'Boundary', value: 'Tailscale Mesh' }, { label: 'Role', value: it.value }];
+              var nsPods = it.ns && m.nsMap[it.ns] ? makePodEntries(m.nsMap[it.ns].pods, true, light) : [];
+              return chip(it.label, it.value, it.severity, { title: it.label, subtitle: 'Tailnet Serve / Gateway', badge: it.value, severity: it.severity, rows: r, callout: { label: 'Status:', text: it.detail, severity: it.severity }, items: nsPods.length ? { heading: 'Namespace Pods (' + nsPods.length + ')', entries: nsPods } : null }, r);
+            })),
+            tier('ISOLATED CLUSTER (default-deny)', nsItems.length + ' namespaces', t.line, nsItems.map(function (it) {
+              var ns = it.ns;
+              var tag = it.noNp ? '0 NP' : (ns.psa === 'restricted' ? (ns.netPolCount + ' NP') : ns.psa);
+              var r = [
+                { label: 'NetworkPolicies', value: String(ns.netPolCount) },
+                { label: 'PodSecurity', value: ns.psa },
+                { label: 'hostNetwork Pods', value: String(ns.hostNetCount) },
+                { label: 'Active Pods', value: String(ns.pods.length) }
+              ];
+              return chip(ns.name, tag, it.severity, { title: ns.name, subtitle: 'Kubernetes Namespace', badge: ns.psa, severity: it.severity, rows: r, callout: it.severity !== 'nominal' ? { label: 'Policy Review:', text: it.noNp ? 'No NetworkPolicies found in this namespace.' : (ns.hostNetCount > 0 ? 'Contains pod(s) with hostNetwork enabled.' : 'PodSecurity enforce is "' + ns.psa + '" (not "restricted").'), severity: it.severity } : null, items: { heading: 'Pods (' + ns.pods.length + ')', entries: makePodEntries(ns.pods, true, light) } }, r);
+            }))
+          )
+        );
+      }
+
+      function renderNetFlowsPanel(series, width, height, hoverApi, light) {
+        var t = getTokens(light);
+        var m = buildNetworkModel(series);
+        var podByKey = {};
+        for (var i = 0; i < m.pods.length; i++) {
+          var p = m.pods[i];
+          var k = p.namespace + '/' + p.shortName;
+          if (!podByKey[k] || (p.phase === 'Running' && podByKey[k].phase !== 'Running')) {
+            podByKey[k] = p;
+          }
+        }
+
+        var flowSpecs = [
+          { ns: 'monitoring', src: 'monitoring/monitoring-proxy', dst: 'monitoring/grafana', policy: 'monitoring-proxy \u2192 grafana' },
+          { ns: 'monitoring', src: 'monitoring/grafana', dst: 'monitoring/prometheus', policy: 'grafana \u2192 prometheus:9090' },
+          { ns: 'monitoring', src: 'monitoring/prometheus', dst: 'monitoring/kube-state-metrics', policy: 'prometheus \u2192 kube-state-metrics:8080' },
+          { ns: 'calibre-web', src: 'calibre-web/edge', dst: 'calibre-web/calibre-web', policy: 'edge-upstream' },
+          { ns: 'qbittorrent', src: 'qbittorrent/edge', dst: 'qbittorrent/qbittorrent', policy: 'edge-upstream' },
+          { ns: 'qbittorrent', src: 'qbittorrent/edge', dst: 'qbittorrent/download-files', policy: 'edge-upstream' },
+          { ns: 'sabnzbd', src: 'sabnzbd/edge', dst: 'sabnzbd/sabnzbd', policy: 'edge-upstream' },
+          { ns: 'mail', src: 'mail/edge', dst: 'mail/roundcube', policy: 'edge-upstream' },
+          { ns: 'mail', src: 'mail/edge', dst: 'mail/stalwart', policy: 'edge-upstream' },
+          { ns: 'mail', src: 'mail/mail-inbound-tunnel', dst: 'mail/mail-inbound-bridge', policy: 'mail-inbound-bridge' },
+          { ns: 'mail', src: 'mail/mail-inbound-bridge', dst: 'mail/stalwart', policy: 'stalwart ingress' },
+          { ns: 'tv', src: 'tv/edge', dst: 'tv/tv', policy: 'edge-upstream' },
+          { ns: 'friends-vpn', src: 'friends-vpn/friends-vpn-portal', dst: 'friends-vpn/friends-vpn', policy: 'friends-vpn-portal-egress' }
+        ];
+
+        var edges = [];
+        var nodeSet = {};
+        var degradedCnt = 0;
+        for (var fi = 0; fi < flowSpecs.length; fi++) {
+          var fs = flowSpecs[fi];
+          var sPod = podByKey[fs.src];
+          var dPod = podByKey[fs.dst];
+          if (!sPod && !dPod) { continue; }
+          var sUp = sPod && sPod.phase === 'Running';
+          var dUp = dPod && dPod.phase === 'Running';
+          var sev = (!sUp || !dUp) ? 'danger' : (((sPod.dropsErrs || 0) + (dPod.dropsErrs || 0)) > 0 ? 'caution' : 'nominal');
+          if (sev !== 'nominal') { degradedCnt++; }
+          var rate = (sPod ? (sPod.rxBps + sPod.txBps) : 0) + (dPod ? (dPod.rxBps + dPod.txBps) : 0);
+          edges.push({ src: fs.src, dst: fs.dst, policy: fs.policy, ns: fs.ns, sPod: sPod, dPod: dPod, sev: sev, rate: rate });
+          nodeSet[fs.src] = sPod || { namespace: fs.ns, shortName: fs.src.split('/')[1], phase: 'Missing', rxBps: 0, txBps: 0, dropsErrs: 0, node: '' };
+          nodeSet[fs.dst] = dPod || { namespace: fs.ns, shortName: fs.dst.split('/')[1], phase: 'Missing', rxBps: 0, txBps: 0, dropsErrs: 0, node: '' };
+        }
+
+        // Assign columns by topological role
+        var inDeg = {};
+        var outDeg = {};
+        var keys = Object.keys(nodeSet);
+        for (var k = 0; k < keys.length; k++) { inDeg[keys[k]] = 0; outDeg[keys[k]] = 0; }
+        for (var e = 0; e < edges.length; e++) { outDeg[edges[e].src]++; inDeg[edges[e].dst]++; }
+        var col0 = [];
+        var col1 = [];
+        var col2 = [];
+        for (var k2 = 0; k2 < keys.length; k2++) {
+          var kk = keys[k2];
+          if (inDeg[kk] === 0) { col0.push(kk); }
+          else if (outDeg[kk] === 0) { col2.push(kk); }
+          else { col1.push(kk); }
+        }
+        col0.sort(); col1.sort(); col2.sort();
+
+        var svgW = Math.max(240, width - 16);
+        var svgH = Math.max(140, height - 34);
+        var padX = 8;
+        var colGap = Math.max(26, svgW * 0.08);
+        var cols = [col0, col1, col2].filter(function (c) { return c.length > 0; });
+        var colW = Math.max(92, (svgW - padX * 2 - colGap * Math.max(0, cols.length - 1)) / Math.max(1, cols.length));
+        var pos = {};
+        for (var ci = 0; ci < cols.length; ci++) {
+          var arr = cols[ci];
+          var cx = padX + ci * (colW + colGap);
+          var rowGap = 5;
+          var bh = Math.max(20, Math.min(34, (svgH - 12 - (arr.length - 1) * rowGap) / Math.max(1, arr.length)));
+          var totalH = arr.length * bh + Math.max(0, arr.length - 1) * rowGap;
+          var sy0 = Math.max(6, (svgH - totalH) / 2);
+          for (var ri = 0; ri < arr.length; ri++) {
+            pos[arr[ri]] = { x: cx, y: sy0 + ri * (bh + rowGap), w: colW, h: bh };
+          }
+        }
+
+        var maxRate = 1024;
+        for (var mr = 0; mr < edges.length; mr++) {
+          if (edges[mr].rate > maxRate) { maxRate = edges[mr].rate; }
+        }
+
+        var badgeSev = degradedCnt > 0 ? 'danger' : 'nominal';
+        var badgeSt = sevStyle(badgeSev, t);
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          h('div', { style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 } },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Service & Policy Flow Graph'),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px' } },
+              renderStatusBadge('Policy + cAdvisor', t.surfaceRaised, t.muted, '9999px'),
+              degradedCnt > 0 ? renderStatusBadge(degradedCnt + ' degraded', badgeSt.bg, badgeSt.color, badgeSt.radius) : null
+            )
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', overflow: 'hidden' } },
+            h('svg', { width: svgW, height: svgH, viewBox: '0 0 ' + svgW + ' ' + svgH, style: { display: 'block', width: '100%', height: '100%' } },
+              edges.map(function (ed, idx) {
+                var a = pos[ed.src];
+                var b = pos[ed.dst];
+                if (!a || !b) { return null; }
+                var x1 = a.x + a.w;
+                var y1 = a.y + a.h / 2;
+                var x2 = b.x;
+                var y2 = b.y + b.h / 2;
+                var dx = Math.max(18, (x2 - x1) * 0.5);
+                var st = sevStyle(ed.sev, t);
+                var rows = [
+                  { label: 'Policy', value: ed.policy },
+                  { label: 'Source', value: ed.src + ' (' + (ed.sPod ? ed.sPod.phase : 'Missing') + ')' },
+                  { label: 'Target', value: ed.dst + ' (' + (ed.dPod ? ed.dPod.phase : 'Missing') + ')' },
+                  { label: 'Combined Rate', value: fmtRate(ed.rate) }
+                ];
+                var eh = hoverApi.custom(
+                  { kind: 'health', title: ed.src.split('/')[1] + ' \u2192 ' + ed.dst.split('/')[1], badge: ed.sev === 'danger' ? 'DEGRADED' : (ed.sev === 'caution' ? 'WARN' : 'OK'), severity: ed.sev, rows: rows, note: 'Derived from NetworkPolicy + live cAdvisor rates.' },
+                  { title: ed.src.split('/')[1] + ' \u2192 ' + ed.dst.split('/')[1], subtitle: 'Namespace: ' + ed.ns + ' \u00b7 Policy: ' + ed.policy, badge: ed.sev === 'danger' ? 'DEGRADED' : 'ACTIVE', severity: ed.sev, rows: rows, callout: { label: 'Telemetry Scope:', text: 'Flannel does not export live L3/L4 socket tuples. Edge existence comes from declared NetworkPolicy paths; color/thickness reflect live pod health and cAdvisor throughput.', severity: ed.sev === 'danger' ? 'danger' : 'nominal' } }
+                );
+                return h('path', {
+                  key: 'fe-' + idx,
+                  d: 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' C' + (x1 + dx).toFixed(1) + ',' + y1.toFixed(1) + ' ' + (x2 - dx).toFixed(1) + ',' + y2.toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1),
+                  fill: 'none',
+                  stroke: ed.sev === 'nominal' ? t.controlSelected : st.color,
+                  strokeWidth: ed.sev === 'danger' ? 1.8 : Math.max(1.3, Math.min(4, 1.3 + (ed.rate / maxRate) * 2.7)),
+                  strokeDasharray: ed.sev === 'danger' ? '4 3' : undefined,
+                  strokeOpacity: ed.sev === 'danger' ? 0.85 : 0.62,
+                  style: { cursor: 'pointer' },
+                  onMouseEnter: eh.onMouseEnter,
+                  onMouseMove: eh.onMouseMove,
+                  onMouseLeave: eh.onMouseLeave,
+                  onClick: eh.onClick
+                });
+              }),
+              keys.map(function (kk) {
+                var nd = nodeSet[kk];
+                var box = pos[kk];
+                if (!box) { return null; }
+                var up = nd.phase === 'Running';
+                var sev = !up ? 'danger' : (nd.dropsErrs > 0 ? 'caution' : 'nominal');
+                var st = sevStyle(sev, t);
+                var label = nd.shortName === 'edge' ? (nd.namespace + '/edge') : nd.shortName;
+                var rows = [
+                  { label: 'Namespace', value: nd.namespace },
+                  { label: 'Phase', value: nd.phase },
+                  { label: 'Node', value: nd.node ? shortHostName(nd.node) : '\u2014' },
+                  { label: 'Rx / Tx', value: fmtRate(nd.rxBps || 0) + ' / ' + fmtRate(nd.txBps || 0) }
+                ];
+                var nh = hoverApi.custom(
+                  { kind: 'health', title: label, badge: nd.phase, severity: sev, rows: rows, note: 'Click for workload details.' },
+                  { title: label, subtitle: nd.namespace + (nd.node ? (' on ' + nd.node) : ''), badge: nd.phase, severity: sev, rows: rows, callout: !up ? { label: 'Workload Not Ready:', text: 'Pod is in ' + nd.phase + ' state; downstream/upstream flows may be interrupted.', severity: 'danger' } : null }
+                );
+                return h('g', { key: 'fn-' + kk, style: { cursor: 'pointer' }, onMouseEnter: nh.onMouseEnter, onMouseMove: nh.onMouseMove, onMouseLeave: nh.onMouseLeave, onClick: nh.onClick },
+                  h('rect', { x: box.x, y: box.y, width: box.w, height: box.h, rx: sev === 'danger' ? 0 : (sev === 'caution' ? 4 : 6), fill: sev === 'nominal' ? t.surfaceRaised : st.bg, stroke: st.border, strokeWidth: 1 }),
+                  h('text', { x: box.x + 7, y: box.y + box.h / 2 + 3.5, fill: sev === 'danger' ? t.danger : t.inkStrong, fontSize: '10px', fontWeight: 600, fontFamily: UI_FONT }, label.length > 20 ? (label.slice(0, 18) + '\u2026') : label)
+                );
+              })
+            )
+          )
+        );
+      }
+
+      function renderModal(modal, onClose, onBack, closeBtnRef, light) {
+        if (!modal || typeof document === 'undefined' || !document.body) {
+          return null;
+        }
+        var t = getTokens(light);
+        var sev = modal.severity || 'nominal';
+        var st = sevStyle(sev, t);
+        var badgeRadius = sev === 'danger' ? '0px' : (sev === 'caution' ? '4px' : '9999px');
+        var modalRadius = sev === 'danger' ? '0px' : (sev === 'caution' ? '4px' : '6px');
+
+        var dialogNode = h('div', {
+          onClick: function (e) { if (e.target === e.currentTarget) { onClose(); } },
+          style: {
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100000,
+            background: 'rgba(0, 0, 0, 0.65)',
+            backdropFilter: 'blur(4px)',
+            WebkitBackdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            boxSizing: 'border-box'
+          }
+        },
+          h('div', {
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-labelledby': 'guaranine-modal-title',
+            style: {
+              background: t.surfaceRaised,
+              border: '1px solid ' + t.lineStrong,
+              borderRadius: modalRadius,
+              boxShadow: t.shadowLarge,
+              padding: '24px',
+              width: 'min(520px, 90vw)',
+              maxHeight: '85vh',
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              color: t.ink,
+              fontFamily: UI_FONT
+            }
+          },
+            // Header
+            h('div', {
+              style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '16px', flexShrink: 0 }
+            },
+              h('div', { style: { minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' } },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                  h('h2', {
+                    id: 'guaranine-modal-title',
+                    style: { margin: 0, fontSize: '18px', fontWeight: 600, color: t.inkStrong, lineHeight: 1.25, wordBreak: 'break-word' }
+                  }, modal.title || 'Details'),
+                  modal.badge ? renderStatusBadge(modal.badge, sev === 'nominal' ? t.surface : st.bg, sev === 'nominal' ? t.muted : st.color, badgeRadius) : null
+                ),
+                modal.subtitle ? h('div', {
+                  style: { fontFamily: MONO_FONT, fontSize: '11.5px', color: t.muted, wordBreak: 'break-all' }
+                }, modal.subtitle) : null
+              ),
+              h('button', {
+                ref: closeBtnRef,
+                type: 'button',
+                'aria-label': 'Close',
+                title: 'Close',
+                onClick: onClose,
+                style: {
+                  background: 'transparent',
+                  border: 'none',
+                  color: t.muted,
+                  cursor: 'pointer',
+                  padding: '4px',
+                  borderRadius: '4px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }
+              },
+                h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
+                  h('line', { x1: 18, y1: 6, x2: 6, y2: 18 }),
+                  h('line', { x1: 6, y1: 6, x2: 18, y2: 18 })
+                )
+              )
+            ),
+            // Body
+            h('div', {
+              style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }
+            },
+              modal.callout ? h('div', {
+                style: {
+                  padding: '12px 14px',
+                  borderRadius: modal.callout.severity === 'danger' ? '0px' : (modal.callout.severity === 'caution' ? '4px' : '6px'),
+                  border: '1px solid transparent',
+                  background: modal.callout.severity === 'danger' ? t.dangerSoft : (modal.callout.severity === 'caution' ? t.cautionSoft : t.surface),
+                  fontSize: '13px',
+                  lineHeight: 1.45,
+                  color: t.ink
+                }
+              },
+                modal.callout.label ? h('span', { style: { fontWeight: 600, marginRight: '6px', color: modal.callout.severity === 'danger' ? t.danger : (modal.callout.severity === 'caution' ? t.caution : t.inkStrong) } }, modal.callout.label) : null,
+                modal.callout.text
+              ) : null,
+              modal.bars && modal.bars.length ? h('div', {
+                style: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', background: t.surface, borderRadius: '6px', border: '1px solid ' + t.line }
+              }, modal.bars.map(function (b, bi) {
+                return h('div', { key: 'mb-' + bi }, renderMetricBar(b.label, b.pct, light));
+              })) : null,
+              modal.rows && modal.rows.length ? h('div', {
+                style: { display: 'flex', flexDirection: 'column', borderTop: '1px solid ' + t.line }
+              }, modal.rows.map(function (r, ri) {
+                return h('div', {
+                  key: 'mr-' + ri,
+                  style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', padding: '7px 2px', borderBottom: '1px solid ' + t.line, fontSize: '12.5px' }
+                },
+                  h('span', { style: { color: t.muted, flexShrink: 0 } }, r.label),
+                  h('span', {
+                    style: {
+                      color: r.color || t.inkStrong,
+                      fontWeight: r.bold ? 600 : 500,
+                      fontFamily: r.mono === false ? UI_FONT : MONO_FONT,
+                      fontVariantNumeric: 'tabular-nums',
+                      textAlign: 'right',
+                      wordBreak: 'break-word'
+                    }
+                  }, r.value)
+                );
+              })) : null,
+              modal.items && modal.items.entries ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+                modal.items.heading ? h('div', { style: { fontFamily: MONO_FONT, fontSize: '10.5px', fontWeight: 600, color: t.muted, letterSpacing: '0.03em' } }, modal.items.heading.toUpperCase()) : null,
+                modal.items.entries.length > 0
+                  ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } }, modal.items.entries.map(function (en, ei) {
+                      var eSt = sevStyle(en.severity || 'nominal', t);
+                      var clickable = typeof en.onSelect === 'function';
+                      return h('div', {
+                        key: 'me-' + ei,
+                        onClick: clickable ? en.onSelect : undefined,
+                        style: {
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '6px 8px',
+                          borderRadius: en.severity === 'danger' ? '0px' : (en.severity === 'caution' ? '4px' : '4px'),
+                          background: en.severity && en.severity !== 'nominal' ? eSt.bg : t.surface,
+                          border: '1px solid ' + (en.severity && en.severity !== 'nominal' ? eSt.border : t.line),
+                          cursor: clickable ? 'pointer' : 'default',
+                          fontSize: '11.5px'
+                        }
+                      },
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+                          h('span', { style: { color: en.severity === 'danger' ? t.danger : t.ink, fontFamily: MONO_FONT, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, en.label),
+                          en.meta ? h('span', { style: { fontSize: '10px', color: t.faint, fontFamily: MONO_FONT, whiteSpace: 'nowrap' } }, en.meta) : null
+                        ),
+                        h('span', { style: { fontFamily: MONO_FONT, fontSize: '10.5px', color: en.severity && en.severity !== 'nominal' ? eSt.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, en.value)
+                      );
+                    }))
+                  : h('div', { style: { fontSize: '12px', color: t.muted } }, modal.items.emptyText || 'None')
+              ) : null
+            ),
+            // Footer
+            h('div', {
+              style: { marginTop: '20px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', flexShrink: 0 }
+            },
+              modal.parent ? h('button', {
+                type: 'button',
+                onClick: onBack,
+                style: {
+                  background: 'transparent',
+                  border: '1px solid ' + t.lineStrong,
+                  borderRadius: '6px',
+                  color: t.ink,
+                  padding: '6px 14px',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  fontFamily: UI_FONT
+                }
+              }, 'Back') : null,
+              h('button', {
+                type: 'button',
+                onClick: onClose,
+                style: {
+                  background: t.actionPrimary,
+                  border: '1px solid transparent',
+                  borderRadius: '6px',
+                  color: t.inkStrong,
+                  padding: '6px 14px',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  fontFamily: UI_FONT
+                }
+              }, 'Close')
+            )
+          )
+        );
+
+        return (ReactDOM && typeof ReactDOM.createPortal === 'function')
+          ? ReactDOM.createPortal(dialogNode, document.body)
+          : dialogNode;
+      }
+
+      function buildPodModal(node, pod, parentModal) {
+        var hostOffline = node.ready === false;
+        var statusLabel = hostOffline ? ('Node Offline (' + pod.phase + ')') : pod.phase;
+        var sev = (hostOffline || pod.phase === 'Failed' || pod.phase === 'Unknown') ? 'danger' : ((pod.phase === 'Pending' || pod.restarts > 0) ? 'caution' : 'nominal');
+        var bars = [];
+        if (pod.cpuPct !== null && pod.cpuPct !== undefined) { bars.push({ label: 'CPU', pct: pod.cpuPct }); }
+        if (pod.memPct !== null && pod.memPct !== undefined) { bars.push({ label: 'RAM', pct: pod.memPct }); }
+        return {
+          title: pod.shortName,
+          subtitle: pod.namespace + '/' + pod.name,
+          badge: statusLabel,
+          severity: sev,
+          parent: parentModal || null,
+          callout: hostOffline
+            ? { label: 'Node Offline:', text: 'Host ' + node.name + ' is NotReady; pod status is stale.', severity: 'danger' }
+            : (pod.restarts > 0 ? { label: 'Restarts Observed:', text: 'Container restarted ' + pod.restarts + ' time(s).', severity: 'caution' } : null),
+          bars: bars,
+          rows: [
+            { label: 'Host', value: node.name },
+            { label: 'CPU Usage', value: fmtCpu(pod.cpuCores) + (pod.cpuLimit > 0 ? (' / ' + fmtCpu(pod.cpuLimit) + ' lim') : ' (host scale)') },
+            { label: 'Memory Usage', value: (fmtBytes(pod.memBytes) || '\u2014') + (pod.memLimit > 0 ? (' / ' + fmtBytes(pod.memLimit) + ' lim') : ' (host scale)') },
+            { label: 'Disk I/O', value: fmtRate(pod.diskBps) },
+            { label: 'Network I/O', value: fmtRate(pod.netBps) },
+            { label: 'Restarts', value: String(pod.restarts) }
+          ]
+        };
+      }
+
+      function buildNodeModal(node, openModalFn, light) {
+        var theme = hostTheme(node, light);
+        var hostOffline = node.ready === false;
+        var appCount = 0;
+        var sysCount = 0;
+        var totalRestarts = 0;
+        var totalMem = 0;
+        var totalCpu = 0;
+        for (var i = 0; i < node.pods.length; i++) {
+          var p = node.pods[i];
+          if (p.system) { sysCount++; } else { appCount++; }
+          totalRestarts += p.restarts || 0;
+          totalMem += p.memBytes || 0;
+          totalCpu += p.cpuCores || 0;
+        }
+        var baseModal = {
+          title: node.name,
+          subtitle: appCount + ' app \u00b7 ' + sysCount + ' system pods',
+          badge: theme.label || 'READY',
+          severity: theme.severity,
+          callout: hostOffline ? { label: 'Node Offline:', text: 'Host is unreachable or NotReady in Kubernetes.', severity: 'danger' } : null,
+          bars: [
+            { label: 'CPU', pct: node.cpu },
+            { label: 'RAM', pct: node.mem },
+            { label: 'DSK', pct: node.disk }
+          ],
+          rows: [
+            { label: 'Disk I/O', value: node.diskIoBps !== null ? fmtRate(node.diskIoBps) : '\u2014' },
+            { label: 'I/O Stall', value: node.ioPsiPct !== null ? (node.ioPsiPct.toFixed(1) + '%') : '\u2014' },
+            { label: 'Network I/O', value: node.netIoBps !== null ? fmtRate(node.netIoBps) : '\u2014' },
+            { label: 'Total Pod CPU', value: fmtCpu(totalCpu) },
+            { label: 'Total Pod RAM', value: fmtBytes(totalMem) || '\u2014' },
+            { label: 'Total Restarts', value: String(totalRestarts) }
+          ]
+        };
+        baseModal.items = {
+          heading: 'Pods (' + node.pods.length + ') \u2014 click to inspect',
+          entries: node.pods.map(function (p) {
+            var pBad = hostOffline || p.phase === 'Failed' || p.phase === 'Unknown';
+            var pWarn = !pBad && (p.phase === 'Pending' || p.restarts > 0);
+            return {
+              label: p.namespace + '/' + p.shortName,
+              value: pBad ? 'DOWN' : (fmtBytes(p.memBytes) || p.phase),
+              meta: p.restarts > 0 ? ('\u21bb' + p.restarts) : '',
+              severity: pBad ? 'danger' : (pWarn ? 'caution' : 'nominal'),
+              onSelect: function () { openModalFn(buildPodModal(node, p, baseModal)); }
+            };
+          })
+        };
+        return baseModal;
+      }
+
       function ClusterCardsPanel(props) {
         var rootRef = React.useRef(null);
+        var invokerRef = React.useRef(null);
+        var closeBtnRef = React.useRef(null);
         var tooltipState = React.useState(null);
         var tooltip = tooltipState[0];
         var setTooltip = tooltipState[1];
+        var modalState = React.useState(null);
+        var modal = modalState[0];
+        var setModal = modalState[1];
         var light = isLightTheme();
         var options = props.options || {};
         var mode = options.mode || 'fleet';
         var showHostIo = options.showHostIo === true;
         var dimSystem = options.dimSystemPods !== false;
         var series = (props.data && props.data.series) ? props.data.series : [];
+
+        var closeModal = React.useCallback(function () {
+          setModal(null);
+          if (invokerRef.current && typeof invokerRef.current.focus === 'function') {
+            try { invokerRef.current.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+          }
+        }, []);
+
+        var openModal = React.useCallback(function (spec, triggerEl) {
+          setTooltip(null);
+          if (triggerEl) { invokerRef.current = triggerEl; }
+          setModal(spec);
+        }, []);
+
+        React.useEffect(function () {
+          if (!modal) {
+            return;
+          }
+          if (closeBtnRef.current && typeof closeBtnRef.current.focus === 'function') {
+            closeBtnRef.current.focus();
+          }
+          function onKey(e) {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              closeModal();
+            }
+          }
+          window.addEventListener('keydown', onKey);
+          return function () { window.removeEventListener('keydown', onKey); };
+        }, [modal, closeModal]);
 
         function relPos(e) {
           var el = rootRef.current;
@@ -4446,7 +5484,11 @@ data:
                 var pt = relPos(e);
                 setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
-              onMouseLeave: function () { setTooltip(null); }
+              onMouseLeave: function () { setTooltip(null); },
+              onClick: function (e) {
+                e.stopPropagation();
+                openModal(buildPodModal(node, pod, null), e.currentTarget);
+              }
             };
           },
           node: function (node) {
@@ -4459,7 +5501,10 @@ data:
                 var pt = relPos(e);
                 setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
-              onMouseLeave: function () { setTooltip(null); }
+              onMouseLeave: function () { setTooltip(null); },
+              onClick: function (e) {
+                openModal(buildNodeModal(node, openModal, light), e.currentTarget);
+              }
             };
           },
           list: function (title, severity, items, emptyText) {
@@ -4472,23 +5517,48 @@ data:
                 var pt = relPos(e);
                 setTooltip({ kind: 'list', title: title, severity: severity, items: items, emptyText: emptyText, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
-              onMouseLeave: function () { setTooltip(null); }
+              onMouseLeave: function () { setTooltip(null); },
+              onClick: function (e) {
+                openModal({
+                  title: title,
+                  badge: String((items || []).length),
+                  severity: severity || 'nominal',
+                  items: {
+                    heading: 'All Entries (' + (items || []).length + ')',
+                    entries: (items || []).map(function (it) {
+                      return { label: it.label, value: it.value, severity: severity || 'nominal' };
+                    }),
+                    emptyText: emptyText
+                  }
+                }, e.currentTarget);
+              }
             };
           },
           health: function (title, badge, rows, note, severity) {
+            var sev = severity || 'nominal';
             return {
               onMouseEnter: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: severity || 'nominal', x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
+                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: sev, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseMove: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: severity || 'nominal', x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
+                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: sev, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
-              onMouseLeave: function () { setTooltip(null); }
+              onMouseLeave: function () { setTooltip(null); },
+              onClick: function (e) {
+                openModal({
+                  title: title,
+                  badge: badge,
+                  severity: sev,
+                  rows: rows,
+                  callout: note ? { label: 'Detail:', text: note, severity: sev } : null
+                }, e.currentTarget);
+              }
             };
           },
           event: function (title, badge, rows, note, severity) {
+            var sev = severity || 'nominal';
             function update(e) {
               var pt = relPos(e);
               var pRect = rootRef.current ? rootRef.current.getBoundingClientRect() : null;
@@ -4502,7 +5572,7 @@ data:
                 badge: badge,
                 rows: rows,
                 note: note,
-                severity: severity || 'nominal',
+                severity: sev,
                 x: pt.x,
                 y: pt.y,
                 clientX: e.clientX,
@@ -4512,7 +5582,33 @@ data:
             return {
               onMouseEnter: update,
               onMouseMove: update,
-              onMouseLeave: function () { setTooltip(null); }
+              onMouseLeave: function () { setTooltip(null); },
+              onClick: function (e) {
+                openModal({
+                  title: title,
+                  badge: badge,
+                  severity: sev,
+                  rows: rows,
+                  callout: note ? { label: 'Event:', text: note, severity: sev } : null
+                }, e.currentTarget);
+              }
+            };
+          },
+          custom: function (ttSpec, modalSpec) {
+            return {
+              onMouseEnter: function (e) {
+                var pt = relPos(e);
+                setTooltip(Object.assign({}, ttSpec, { x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY }));
+              },
+              onMouseMove: function (e) {
+                var pt = relPos(e);
+                setTooltip(Object.assign({}, ttSpec, { x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY }));
+              },
+              onMouseLeave: function () { setTooltip(null); },
+              onClick: function (e) {
+                e.stopPropagation();
+                openModal(modalSpec, e.currentTarget);
+              }
             };
           }
         };
@@ -4522,6 +5618,12 @@ data:
           content = renderEventsPanel(series, props.width, props.height, hoverApi, light);
         } else if (mode === 'security') {
           content = renderSecurityPanel(series, props.width, props.height, hoverApi, light);
+        } else if (mode === 'net-topology') {
+          content = renderNetTopologyPanel(series, props.width, props.height, hoverApi, light);
+        } else if (mode === 'net-boundary') {
+          content = renderNetBoundaryPanel(series, props.width, props.height, hoverApi, light);
+        } else if (mode === 'net-flows') {
+          content = renderNetFlowsPanel(series, props.width, props.height, hoverApi, light);
         } else if (mode === 'health-weight') {
           content = renderHealthWeightPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'health-workouts') {
@@ -4557,7 +5659,8 @@ data:
           h('div', {
             style: { width: props.width, height: props.height, overflow: 'hidden', boxSizing: 'border-box' }
           }, content),
-          renderTooltip(tooltip, props.width, props.height, light)
+          modal ? null : renderTooltip(tooltip, props.width, props.height, light),
+          renderModal(modal, closeModal, function () { setModal(modal && modal.parent ? modal.parent : null); }, closeBtnRef, light)
         );
       }
 
@@ -4576,6 +5679,9 @@ data:
                 { value: 'fleet', label: 'Cluster Fleet' },
                 { value: 'events', label: 'Events Feed' },
                 { value: 'security', label: 'Security' },
+                { value: 'net-topology', label: 'Network: Topology Map' },
+                { value: 'net-boundary', label: 'Network: Trust Boundaries' },
+                { value: 'net-flows', label: 'Network: Service Flows' },
                 { value: 'health-weight', label: 'Health: Weight & BMI' },
                 { value: 'health-workouts', label: 'Health: Workouts' },
                 { value: 'health-sleep', label: 'Health: Sleep' },
