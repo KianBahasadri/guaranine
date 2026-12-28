@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.11.0"
+        "version": "0.12.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4431,52 +4431,43 @@ data:
       }
 
       var GATEWAY_POD_NAMES = {
-        'monitoring-proxy': 'Serve (HTTPS)',
+        'monitoring-proxy': 'Serve HTTPS',
         'edge': 'Tailscale Edge',
         'friends-vpn-portal': 'VPN Portal',
         'mail-inbound-tunnel': 'Inbound Tunnel',
         'friends-vpn': 'WireGuard NodePort'
       };
 
-      function matchPodBase(podName) {
-        var s = shortPodName(podName || '');
-        return s;
-      }
+      var GATEWAY_UPSTREAMS = {
+        'monitoring/monitoring-proxy': ['monitoring/grafana'],
+        'calibre-web/edge': ['calibre-web/calibre-web'],
+        'mail/edge': ['mail/roundcube', 'mail/stalwart'],
+        'qbittorrent/edge': ['qbittorrent/qbittorrent', 'qbittorrent/download-files'],
+        'sabnzbd/edge': ['sabnzbd/sabnzbd'],
+        'tv/edge': ['tv/tv'],
+        'friends-vpn/friends-vpn-portal': ['friends-vpn/friends-vpn']
+      };
 
       function buildNetworkModel(series) {
         var nodesMap = {};
         function ensureNode(name) {
-          if (!name) {
-            return null;
-          }
+          if (!name) { return null; }
           if (!nodesMap[name]) {
-            nodesMap[name] = {
-              name: name,
-              shortName: shortHostName(name),
-              ready: true,
-              rxBps: 0,
-              txBps: 0,
-              dropsErrs: 0,
-              pods: [],
-              gateways: []
-            };
+            nodesMap[name] = { name: name, shortName: shortHostName(name), ready: true, rxBps: 0, txBps: 0, dropsErrs: 0, pods: [], gateways: [] };
           }
           return nodesMap[name];
         }
 
         var readyRows = extractRows(series, 'A');
         for (var i = 0; i < readyRows.length; i++) {
-          var nr = readyRows[i];
-          if (!nr.node) { continue; }
-          var n = ensureNode(nr.node);
-          n.ready = nr._value >= 1;
+          if (readyRows[i].node) { ensureNode(readyRows[i].node).ready = readyRows[i]._value >= 1; }
         }
 
         var podsMap = {};
         var nsMap = {};
         function ensureNs(name) {
           if (!nsMap[name]) {
-            nsMap[name] = { name: name, pods: [], netPolCount: 0, psa: 'unset', hostNetCount: 0, exposedCount: 0 };
+            nsMap[name] = { name: name, pods: [], netPolCount: 0, psa: 'unset', hostNetCount: 0, exposedCount: 0, elevatedSaCount: 0, noLimitCount: 0 };
           }
           return nsMap[name];
         }
@@ -4488,7 +4479,7 @@ data:
           var ns = pr.namespace || 'default';
           var pk = ns + '/' + pr.pod;
           if (podsMap[pk]) { continue; }
-          var sn = matchPodBase(pr.pod);
+          var sn = shortPodName(pr.pod);
           var podObj = {
             key: pk,
             namespace: ns,
@@ -4498,6 +4489,9 @@ data:
             phase: pr.phase || 'Running',
             hostNetwork: pr.host_network === 'true',
             priorityClass: pr.priority_class || '',
+            serviceAccount: 'default',
+            hasCpuLimit: false,
+            hasMemLimit: false,
             rxBps: 0,
             txBps: 0,
             dropsErrs: 0,
@@ -4510,38 +4504,28 @@ data:
           var host = ensureNode(pr.node);
           if (host) {
             host.pods.push(podObj);
-            if (podObj.gatewayRole && host.gateways.indexOf(sn) === -1) {
-              host.gateways.push(sn);
-            }
+            if (podObj.gatewayRole && host.gateways.indexOf(sn) === -1) { host.gateways.push(sn); }
           }
         }
 
         var nRxRows = extractRows(series, 'C');
         for (var i3 = 0; i3 < nRxRows.length; i3++) {
-          if (nRxRows[i3].node && nRxRows[i3]._value !== null) {
-            ensureNode(nRxRows[i3].node).rxBps = nRxRows[i3]._value;
-          }
+          if (nRxRows[i3].node && nRxRows[i3]._value !== null) { ensureNode(nRxRows[i3].node).rxBps = nRxRows[i3]._value; }
         }
         var nTxRows = extractRows(series, 'D');
         for (var i4 = 0; i4 < nTxRows.length; i4++) {
-          if (nTxRows[i4].node && nTxRows[i4]._value !== null) {
-            ensureNode(nTxRows[i4].node).txBps = nTxRows[i4]._value;
-          }
+          if (nTxRows[i4].node && nTxRows[i4]._value !== null) { ensureNode(nTxRows[i4].node).txBps = nTxRows[i4]._value; }
         }
 
         var pRxRows = extractRows(series, 'E');
         for (var i5 = 0; i5 < pRxRows.length; i5++) {
           var rk = (pRxRows[i5].namespace || 'default') + '/' + (pRxRows[i5].pod || '');
-          if (podsMap[rk] && pRxRows[i5]._value !== null) {
-            podsMap[rk].rxBps = pRxRows[i5]._value;
-          }
+          if (podsMap[rk] && pRxRows[i5]._value !== null) { podsMap[rk].rxBps = pRxRows[i5]._value; }
         }
         var pTxRows = extractRows(series, 'F');
         for (var i6 = 0; i6 < pTxRows.length; i6++) {
           var tk = (pTxRows[i6].namespace || 'default') + '/' + (pTxRows[i6].pod || '');
-          if (podsMap[tk] && pTxRows[i6]._value !== null) {
-            podsMap[tk].txBps = pTxRows[i6]._value;
-          }
+          if (podsMap[tk] && pTxRows[i6]._value !== null) { podsMap[tk].txBps = pTxRows[i6]._value; }
         }
         var dropRows = extractRows(series, 'G');
         for (var i7 = 0; i7 < dropRows.length; i7++) {
@@ -4575,11 +4559,8 @@ data:
 
         var npRows = extractRows(series, 'J');
         for (var j1 = 0; j1 < npRows.length; j1++) {
-          if (npRows[j1].namespace) {
-            ensureNs(npRows[j1].namespace).netPolCount += (npRows[j1]._value || 0);
-          }
+          if (npRows[j1].namespace) { ensureNs(npRows[j1].namespace).netPolCount += (npRows[j1]._value || 0); }
         }
-
         var psaRows = extractRows(series, 'K');
         for (var j2 = 0; j2 < psaRows.length; j2++) {
           if (psaRows[j2].namespace && psaRows[j2].label_pod_security_kubernetes_io_enforce) {
@@ -4590,16 +4571,42 @@ data:
         var ctrlIf = { ens3Bps: 0, ts0Bps: 0 };
         var ifRows = extractRows(series, 'L');
         for (var j3 = 0; j3 < ifRows.length; j3++) {
-          var ifn = ifRows[j3].interface || '';
-          var val = ifRows[j3]._value || 0;
-          if (ifn === 'ens3') { ctrlIf.ens3Bps += val; }
-          if (ifn === 'tailscale0') { ctrlIf.ts0Bps += val; }
+          if (ifRows[j3].interface === 'ens3') { ctrlIf.ens3Bps += (ifRows[j3]._value || 0); }
+          if (ifRows[j3].interface === 'tailscale0') { ctrlIf.ts0Bps += (ifRows[j3]._value || 0); }
         }
 
         var piUp = null;
         var piRows = extractRows(series, 'M');
-        if (piRows.length) {
-          piUp = piRows[0]._value >= 1;
+        if (piRows.length) { piUp = piRows[0]._value >= 1; }
+
+        // Optional N/O/P posture enrichment
+        var saRows = extractRows(series, 'N');
+        var hasSaData = saRows.length > 0;
+        for (var s1 = 0; s1 < saRows.length; s1++) {
+          var sak = (saRows[s1].namespace || 'default') + '/' + (saRows[s1].pod || '');
+          if (podsMap[sak] && saRows[s1].service_account) {
+            podsMap[sak].serviceAccount = saRows[s1].service_account;
+          }
+        }
+        var cpuLimRows = extractRows(series, 'O');
+        var memLimRows = extractRows(series, 'P');
+        var hasLimData = cpuLimRows.length > 0 || memLimRows.length > 0;
+        for (var c1 = 0; c1 < cpuLimRows.length; c1++) {
+          var ck = (cpuLimRows[c1].namespace || 'default') + '/' + (cpuLimRows[c1].pod || '');
+          if (podsMap[ck] && cpuLimRows[c1]._value > 0) { podsMap[ck].hasCpuLimit = true; }
+        }
+        for (var m1 = 0; m1 < memLimRows.length; m1++) {
+          var mk = (memLimRows[m1].namespace || 'default') + '/' + (memLimRows[m1].pod || '');
+          if (podsMap[mk] && memLimRows[m1]._value > 0) { podsMap[mk].hasMemLimit = true; }
+        }
+
+        var pods = Object.keys(podsMap).map(function (k) { return podsMap[k]; });
+        for (var px = 0; px < pods.length; px++) {
+          var po = pods[px];
+          var nso = nsMap[po.namespace];
+          if (!nso) { continue; }
+          if (hasSaData && po.serviceAccount && po.serviceAccount !== 'default') { nso.elevatedSaCount++; }
+          if (hasLimData && (!po.hasCpuLimit || !po.hasMemLimit)) { nso.noLimitCount++; }
         }
 
         var nodes = Object.keys(nodesMap).map(function (k) { return nodesMap[k]; });
@@ -4614,7 +4621,6 @@ data:
           return a.name.localeCompare(b.name);
         });
 
-        var pods = Object.keys(podsMap).map(function (k) { return podsMap[k]; });
         return {
           nodes: nodes,
           controlplane: nodesMap['guaranine-controlplane'] || nodes[0] || null,
@@ -4625,256 +4631,402 @@ data:
           exposedSvcs: exposedSvcs,
           ingresses: ingresses,
           ctrlIf: ctrlIf,
-          piUp: piUp
+          piUp: piUp,
+          hasSaData: hasSaData,
+          hasLimData: hasLimData
         };
       }
 
-      function makePodEntries(pods, nodeReady, light) {
+      function makePodEntries(pods, nodeReady) {
         var sorted = pods.slice().sort(function (a, b) { return (b.rxBps + b.txBps) - (a.rxBps + a.txBps); });
         return sorted.map(function (p) {
           var bad = !nodeReady || p.phase === 'Failed' || p.phase === 'Unknown';
           var warn = !bad && (p.phase === 'Pending' || p.dropsErrs > 0);
+          var metaParts = [];
+          if (p.gatewayRole) { metaParts.push(p.gatewayRole); }
+          if (p.hostNetwork) { metaParts.push('hostNet'); }
+          if (p.serviceAccount && p.serviceAccount !== 'default') { metaParts.push('SA:' + p.serviceAccount); }
           return {
             label: p.namespace + '/' + p.shortName,
             value: bad ? 'DOWN' : (p.phase === 'Pending' ? 'Pending' : fmtRate(p.rxBps + p.txBps)),
-            meta: p.gatewayRole || (p.hostNetwork ? 'hostNetwork' : ''),
+            meta: metaParts.join(' \u00b7 '),
             severity: bad ? 'danger' : (warn ? 'caution' : 'nominal')
           };
         });
       }
 
-      function renderNetTopologyPanel(series, width, height, hoverApi, light) {
+      // Unified Cluster Fleet + Tailscale Topology Mesh:
+      // Host nodes ARE the real Cluster Fleet cards (with nested 4-bar pod boxes),
+      // wired directly to the Public Edge / Tailscale Mesh / grafana-pi bus above.
+      function renderNetTopologyPanel(series, width, height, hoverApi, hovered, options, light) {
         var t = getTokens(light);
-        var m = buildNetworkModel(series);
-        var totalNodes = m.nodes.length + (m.piUp !== null ? 1 : 0);
-        var onlineNodes = m.nodes.filter(function (n) { return n.ready; }).length + (m.piUp === true ? 1 : 0);
-        var offlineNodes = totalNodes - onlineNodes;
-        var totalDrops = 0;
-        for (var d = 0; d < m.nodes.length; d++) { totalDrops += m.nodes[d].dropsErrs; }
-        var topSev = offlineNodes > 0 ? 'danger' : (totalDrops > 0 ? 'caution' : 'nominal');
-        var topBadge = offlineNodes > 0 ? (offlineNodes + ' offline') : (onlineNodes + '/' + totalNodes + ' online');
-        var topStyle = sevStyle(topSev, t);
+        var dimSystem = options.dimSystemPods !== false;
+        var showHostIo = options.showHostIo !== false;
+        var rawNodes = buildClusterModel(series);
+        if (!rawNodes.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No node metrics returned yet.');
+        }
 
-        var svgW = Math.max(240, width - 16);
-        var svgH = Math.max(120, height - 34);
-        var col1X = 12;
-        var col1W = Math.min(156, Math.max(106, svgW * 0.19));
-        var col2X = col1X + col1W + Math.max(28, svgW * 0.08);
-        var col2W = Math.min(168, Math.max(114, svgW * 0.21));
-        var hubX = col2X + col2W + Math.max(28, svgW * 0.07);
-        var hubW = Math.min(138, Math.max(96, svgW * 0.16));
-        var col3X = hubX + hubW + Math.max(30, svgW * 0.08);
-        var col3W = Math.max(110, svgW - col3X - 10);
-
-        var peers = m.workers.map(function (w) {
-          return { kind: 'node', name: w.shortName, fullName: w.name, ready: w.ready, rxBps: w.rxBps, txBps: w.txBps, dropsErrs: w.dropsErrs, pods: w.pods, gateways: w.gateways };
+        // Place controlplane first (leftmost) so Public Edge drops straight down with zero crossings
+        var nodes = rawNodes.slice().sort(function (a, b) {
+          var aCtrl = shortHostName(a.name) === 'controlplane';
+          var bCtrl = shortHostName(b.name) === 'controlplane';
+          if (aCtrl !== bCtrl) { return aCtrl ? -1 : 1; }
+          if (a.ready !== b.ready) { return a.ready ? -1 : 1; }
+          return a.name.localeCompare(b.name);
         });
-        if (m.piUp !== null) {
-          peers.push({ kind: 'pi', name: 'grafana-pi', fullName: 'grafana-pi (kiosk)', ready: m.piUp, rxBps: 0, txBps: 0, dropsErrs: 0, pods: [], gateways: ['kiosk'] });
+
+        // Extra topology targets R..V
+        var exposedSvcs = [];
+        var svcRows = extractRows(series, 'R');
+        for (var sr = 0; sr < svcRows.length; sr++) {
+          if (svcRows[sr].service && svcRows[sr]._value >= 1) {
+            exposedSvcs.push({ namespace: svcRows[sr].namespace || 'default', name: svcRows[sr].service, type: svcRows[sr].type || 'Exposed' });
+          }
+        }
+        var ingresses = [];
+        var ingRows = extractRows(series, 'S');
+        for (var ir = 0; ir < ingRows.length; ir++) {
+          if (ingRows[ir].ingress) {
+            ingresses.push({ namespace: ingRows[ir].namespace || 'default', name: ingRows[ir].ingress });
+          }
+        }
+        var ctrlIf = { ens3Bps: 0, ts0Bps: 0 };
+        var ifRows = extractRows(series, 'T');
+        for (var jr = 0; jr < ifRows.length; jr++) {
+          if (ifRows[jr].interface === 'ens3') { ctrlIf.ens3Bps += (ifRows[jr]._value || 0); }
+          if (ifRows[jr].interface === 'tailscale0') { ctrlIf.ts0Bps += (ifRows[jr]._value || 0); }
+        }
+        var piUp = null;
+        var piRows = extractRows(series, 'U');
+        if (piRows.length) { piUp = piRows[0]._value >= 1; }
+
+        var nodeDrops = {};
+        var totalDrops = 0;
+        var dropRows = extractRows(series, 'V');
+        for (var dr = 0; dr < dropRows.length; dr++) {
+          if (dropRows[dr].node && dropRows[dr]._value !== null) {
+            nodeDrops[dropRows[dr].node] = (nodeDrops[dropRows[dr].node] || 0) + dropRows[dr]._value;
+            totalDrops += dropRows[dr]._value;
+          }
         }
 
-        var midY = svgH / 2;
-        var boxH = 58;
-        var pubBox = { x: col1X, y: midY - boxH / 2, w: col1W, h: boxH };
-        var cpBox = { x: col2X, y: midY - boxH / 2, w: col2W, h: boxH };
-        var hubBox = { x: hubX, y: midY - 34, w: hubW, h: 68 };
+        var totalPeers = nodes.length + (piUp !== null ? 1 : 0);
+        var onlinePeers = nodes.filter(function (n) { return n.ready !== false; }).length + (piUp === true ? 1 : 0);
+        var offlinePeers = totalPeers - onlinePeers;
+        var meshSev = offlinePeers > 0 ? 'danger' : (totalDrops > 0 ? 'caution' : 'nominal');
+        var meshSt = sevStyle(meshSev, t);
+        var meshLabel = offlinePeers > 0 ? (offlinePeers + ' offline') : (onlinePeers + '/' + totalPeers + ' online');
 
-        var pGap = 6;
-        var pCount = Math.max(1, peers.length);
-        var pH = Math.max(28, Math.min(46, (svgH - 12 - (pCount - 1) * pGap) / pCount));
-        var stackH = pCount * pH + (pCount - 1) * pGap;
-        var stackTop = Math.max(6, (svgH - stackH) / 2);
-
-        var maxPeerBps = Math.max(1024, m.ctrlIf.ts0Bps);
-        for (var mx = 0; mx < peers.length; mx++) {
-          var tot = peers[mx].rxBps + peers[mx].txBps;
-          if (tot > maxPeerBps) { maxPeerBps = tot; }
+        // Compute proportional single-row geometry for host blocks (minimum floor so headers stay legible)
+        var padX = 0;
+        var gutter = 4;
+        var weights = nodes.map(function (n) { return Math.max(2.6, n.pods.length + 1.0); });
+        var totalW = 0;
+        for (var wi = 0; wi < weights.length; wi++) { totalW += weights[wi]; }
+        var hostSlots = [];
+        var curX = padX;
+        for (var ni = 0; ni < nodes.length; ni++) {
+          var sw = (weights[ni] / totalW) * width;
+          hostSlots.push({ node: nodes[ni], x: curX, w: sw, cx: curX + sw / 2 });
+          curX += sw;
         }
+
+        var maxBps = Math.max(1024, ctrlIf.ts0Bps);
+        for (var mb = 0; mb < nodes.length; mb++) {
+          var nb = nodes[mb].netIoBps || 0;
+          if (nb > maxBps) { maxBps = nb; }
+        }
+
+        var topBarH = 44;
+        var busH = 38;
+        var hostAreaH = Math.max(120, height - topBarH - busH);
+        var headerH = 28;
+
+        var pubW = Math.min(220, Math.max(140, width * 0.18));
+        var hubW = Math.min(260, Math.max(160, width * 0.24));
+        var piW = Math.min(180, Math.max(120, width * 0.14));
+        var pubX = 6;
+        var hubX = (width - hubW) / 2;
+        var piX = width - piW - 6;
+        var cpSlot = hostSlots[0];
 
         function bezier(x1, y1, x2, y2) {
-          var dx = (x2 - x1) * 0.5;
-          return 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' C' + (x1 + dx).toFixed(1) + ',' + y1.toFixed(1) + ' ' + (x2 - dx).toFixed(1) + ',' + y2.toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1);
+          var dy = (y2 - y1) * 0.55;
+          return 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' C' + x1.toFixed(1) + ',' + (y1 + dy).toFixed(1) + ' ' + x2.toFixed(1) + ',' + (y2 - dy).toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1);
         }
 
+        var pubSev = ingresses.length > 0 ? 'danger' : (exposedSvcs.length > 0 ? 'caution' : 'nominal');
+        var pubSt = sevStyle(pubSev, t);
         var pubRows = [
-          { label: 'ens3 Combined', value: fmtRate(m.ctrlIf.ens3Bps) },
-          { label: 'Exposed Services', value: String(m.exposedSvcs.length) },
-          { label: 'Ingresses', value: String(m.ingresses.length) }
+          { label: 'ens3 Combined', value: fmtRate(ctrlIf.ens3Bps) },
+          { label: 'Exposed Services', value: String(exposedSvcs.length) },
+          { label: 'Ingresses', value: String(ingresses.length) }
         ];
-        var pubItems = m.exposedSvcs.map(function (s) {
+        var pubItems = exposedSvcs.map(function (s) {
           return { label: s.namespace + '/' + s.name, value: s.type, severity: s.type === 'LoadBalancer' ? 'danger' : 'caution' };
-        }).concat(m.ingresses.map(function (ig) {
+        }).concat(ingresses.map(function (ig) {
           return { label: ig.namespace + '/' + ig.name, value: 'Ingress', severity: 'danger' };
         }));
         var pubH = hoverApi.custom(
-          { kind: 'health', title: 'Public Edge', badge: m.exposedSvcs.length + m.ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: m.ingresses.length > 0 ? 'danger' : (m.exposedSvcs.length > 0 ? 'caution' : 'nominal'), rows: pubRows, note: 'Traffic entering or leaving the OVH controlplane public interface (ens3).' },
-          { title: 'Public Edge', subtitle: 'OVH ens3 & external exposure', badge: m.exposedSvcs.length + m.ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: m.ingresses.length > 0 ? 'danger' : (m.exposedSvcs.length > 0 ? 'caution' : 'nominal'), rows: pubRows, callout: { label: 'Boundary Note:', text: 'Host firewalls block direct LAN communication; private inter-host traffic uses Tailscale.', severity: 'nominal' }, items: { heading: 'Non-ClusterIP Services & Ingresses', entries: pubItems } }
-        );
-
-        var cp = m.controlplane;
-        var cpSev = cp && !cp.ready ? 'danger' : (cp && cp.dropsErrs > 0 ? 'caution' : 'nominal');
-        var cpRows = [
-          { label: 'Status', value: cp && cp.ready ? 'Ready' : 'Offline' },
-          { label: 'ens3', value: fmtRate(m.ctrlIf.ens3Bps) },
-          { label: 'tailscale0', value: fmtRate(m.ctrlIf.ts0Bps) },
-          { label: 'Pods', value: String(cp ? cp.pods.length : 0) }
-        ];
-        var cpH = hoverApi.custom(
-          { kind: 'health', title: 'controlplane (OVH)', badge: cp && cp.ready ? 'READY' : 'OFFLINE', severity: cpSev, rows: cpRows, note: 'Click for host pods and interfaces.' },
-          { title: cp ? cp.name : 'controlplane', subtitle: 'Cloud control-plane VM (ens3 + tailscale0)', badge: cp && cp.ready ? 'READY' : 'OFFLINE', severity: cpSev, rows: cpRows, items: cp ? { heading: 'Pods (' + cp.pods.length + ')', entries: makePodEntries(cp.pods, cp.ready, light) } : null }
+          { kind: 'health', title: 'Public Edge', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, note: 'Click for exposed services & firewall note.' },
+          { title: 'Public Edge', subtitle: 'controlplane ens3 & public exposure', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, callout: { label: 'Firewall Policy:', text: 'Host firewalls block direct LAN traffic; private host-to-host connections use Tailscale.', severity: 'nominal' }, items: { heading: 'Exposed Services & Ingresses', entries: pubItems } }
         );
 
         var hubRows = [
-          { label: 'tailscale0 Rate', value: fmtRate(m.ctrlIf.ts0Bps) },
-          { label: 'Online Peers', value: onlineNodes + ' / ' + totalNodes },
+          { label: 'tailscale0 Rate', value: fmtRate(ctrlIf.ts0Bps) },
+          { label: 'Online Peers', value: onlinePeers + ' / ' + totalPeers },
+          { label: 'Line Thickness', value: 'Relative to busiest node (1.4\u20134.5px)' },
           { label: 'Drops / Errors', value: totalDrops.toFixed(2) + '/s' }
         ];
         var hubH = hoverApi.custom(
-          { kind: 'health', title: 'Tailscale Mesh', badge: topBadge, severity: topSev, rows: hubRows, note: 'Encrypted WireGuard overlay across all Guaranine hosts.' },
-          { title: 'Tailscale Mesh', subtitle: 'Encrypted overlay (tailscale0)', badge: topBadge, severity: topSev, rows: hubRows, callout: offlineNodes > 0 ? { label: 'Peer Offline:', text: offlineNodes + ' mesh peer(s) are currently unreachable or NotReady.', severity: 'danger' } : null, items: { heading: 'Mesh Peers', entries: m.nodes.map(function (n) { return { label: n.name, value: n.ready ? fmtRate(n.rxBps + n.txBps) : 'OFFLINE', meta: n.gateways.join(', '), severity: n.ready ? (n.dropsErrs > 0 ? 'caution' : 'nominal') : 'danger' }; }) } }
+          { kind: 'health', title: 'Tailscale Mesh', badge: meshLabel, severity: meshSev, rows: hubRows, note: 'Click for all peer statuses.' },
+          { title: 'Tailscale Mesh', subtitle: 'Encrypted overlay (tailscale0)', badge: meshLabel, severity: meshSev, rows: hubRows, callout: offlinePeers > 0 ? { label: 'Peer Offline:', text: offlinePeers + ' peer(s) currently unreachable or NotReady.', severity: 'danger' } : null, items: { heading: 'Mesh Peers', entries: nodes.map(function (n) { return { label: n.name, value: n.ready === false ? 'OFFLINE' : fmtRate(n.netIoBps || 0), severity: n.ready === false ? 'danger' : ((nodeDrops[n.name] || 0) > 0 ? 'caution' : 'nominal') }; }) } }
+        );
+
+        var piSev = piUp === false ? 'danger' : 'nominal';
+        var piSt = sevStyle(piSev, t);
+        var piRows = [{ label: 'Status', value: piUp === null ? 'Unknown' : (piUp ? 'Up' : 'Down') }, { label: 'Role', value: 'Tailnet kiosk display' }];
+        var piH = hoverApi.custom(
+          { kind: 'health', title: 'grafana-pi', badge: piUp ? 'UP' : (piUp === false ? 'DOWN' : 'UNK'), severity: piSev, rows: piRows, note: 'Tailnet-only wallboard client.' },
+          { title: 'grafana-pi', subtitle: 'Tailnet kiosk client', badge: piUp ? 'UP' : (piUp === false ? 'DOWN' : 'UNK'), severity: piSev, rows: piRows }
         );
 
         return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
         },
+          // Top mesh infrastructure bar
           h('div', {
-            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
+            style: { position: 'relative', height: topBarH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }
           },
-            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Cluster & Tailscale Topology'),
-            renderStatusBadge(topBadge, topStyle.bg, topStyle.color, topSev === 'nominal' ? '9999px' : topStyle.radius)
+            // Horizontal connector behind top nodes (Tailscale <-> grafana-pi)
+            h('svg', { width: width, height: topBarH, viewBox: '0 0 ' + width + ' ' + topBarH, style: { position: 'absolute', inset: 0, pointerEvents: 'none' } },
+              piUp !== null ? h('line', {
+                x1: hubX + hubW, y1: topBarH / 2, x2: piX, y2: topBarH / 2,
+                stroke: piUp ? t.controlSelected : t.danger,
+                strokeWidth: 1.8,
+                strokeDasharray: piUp ? undefined : '5 4',
+                strokeOpacity: 0.72
+              }) : null
+            ),
+            // Public Edge node
+            h('div', {
+              onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick,
+              style: { position: 'relative', zIndex: 1, marginLeft: pubX + 'px', width: pubW + 'px', height: '38px', boxSizing: 'border-box', background: pubSev === 'nominal' ? t.surfaceRaised : pubSt.bg, border: '1px solid ' + pubSt.border, borderRadius: pubSt.radius, padding: '4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }
+            },
+              h('div', { style: { minWidth: 0 } },
+                h('div', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15 } }, 'Public Edge'),
+                h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: pubSev === 'nominal' ? t.muted : pubSt.color, whiteSpace: 'nowrap' } }, 'ens3 ' + fmtRate(ctrlIf.ens3Bps))
+              ),
+              renderStatusBadge(exposedSvcs.length + ' NP \u00b7 ' + ingresses.length + ' Ing', t.surface, pubSev === 'nominal' ? t.muted : pubSt.color, pubSev === 'nominal' ? '9999px' : pubSt.radius)
+            ),
+            // Tailscale Mesh central hub
+            h('div', {
+              onMouseEnter: hubH.onMouseEnter, onMouseMove: hubH.onMouseMove, onMouseLeave: hubH.onMouseLeave, onClick: hubH.onClick,
+              style: { position: 'relative', zIndex: 1, width: hubW + 'px', height: '38px', boxSizing: 'border-box', background: meshSev === 'nominal' ? t.actionPrimary : meshSt.bg, border: '1px solid ' + (meshSev === 'nominal' ? t.lineStrong : meshSt.border), borderRadius: meshSev === 'danger' ? '0px' : '6px', padding: '4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }
+            },
+              h('div', { style: { minWidth: 0 } },
+                h('div', { style: { fontSize: '12px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15 } }, 'Tailscale Mesh'),
+                h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.muted, whiteSpace: 'nowrap' } }, 'tailscale0 ' + fmtRate(ctrlIf.ts0Bps))
+              ),
+              renderStatusBadge(meshLabel, meshSev === 'nominal' ? t.surface : meshSt.bg, meshSev === 'nominal' ? t.muted : meshSt.color, meshSev === 'nominal' ? '9999px' : meshSt.radius)
+            ),
+            // grafana-pi kiosk client
+            piUp !== null ? h('div', {
+              onMouseEnter: piH.onMouseEnter, onMouseMove: piH.onMouseMove, onMouseLeave: piH.onMouseLeave, onClick: piH.onClick,
+              style: { position: 'relative', zIndex: 1, marginRight: (width - piX - piW) + 'px', width: piW + 'px', height: '38px', boxSizing: 'border-box', background: piSev === 'nominal' ? t.surfaceRaised : piSt.bg, border: '1px solid ' + piSt.border, borderRadius: piSt.radius, padding: '4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', cursor: 'pointer' }
+            },
+              h('div', { style: { minWidth: 0 } },
+                h('div', { style: { fontSize: '11.5px', fontWeight: 700, color: piSev === 'danger' ? t.danger : t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15 } }, 'grafana-pi'),
+                h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, 'kiosk')
+              ),
+              renderStatusBadge(piUp ? 'UP' : 'DOWN', piSev === 'nominal' ? t.surface : piSt.bg, piSev === 'nominal' ? t.muted : piSt.color, piSev === 'nominal' ? '9999px' : piSt.radius)
+            ) : h('div', { style: { width: piW + 'px' } })
           ),
-          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', overflow: 'hidden' } },
-            h('svg', { width: svgW, height: svgH, viewBox: '0 0 ' + svgW + ' ' + svgH, style: { display: 'block', width: '100%', height: '100%' } },
-              // Public -> controlplane link
-              h('path', {
-                d: bezier(pubBox.x + pubBox.w, midY, cpBox.x, midY),
+          // Middle SVG curved mesh bus linking Public Edge + Tailscale -> every host card below
+          h('div', { style: { height: busH + 'px', flexShrink: 0, overflow: 'visible' } },
+            h('svg', { width: width, height: busH, viewBox: '0 0 ' + width + ' ' + busH, style: { display: 'block', width: '100%', height: '100%' } },
+              // Public Edge -> controlplane direct link
+              cpSlot ? h('path', {
+                d: bezier(pubX + pubW * 0.5, 0, Math.max(cpSlot.x + 18, cpSlot.cx - 16), busH),
                 fill: 'none',
-                stroke: m.exposedSvcs.length > 0 ? t.caution : t.controlSelected,
-                strokeWidth: Math.max(1.5, Math.min(4.5, 1.5 + (m.ctrlIf.ens3Bps / maxPeerBps) * 3)),
-                strokeOpacity: m.exposedSvcs.length > 0 ? 0.72 : 0.65
-              }),
-              // controlplane -> Tailscale Mesh link
-              h('path', {
-                d: bezier(cpBox.x + cpBox.w, midY, hubBox.x, midY),
-                fill: 'none',
-                stroke: t.controlSelected,
-                strokeWidth: Math.max(1.8, Math.min(5, 1.8 + (m.ctrlIf.ts0Bps / maxPeerBps) * 3.2)),
-                strokeOpacity: 0.75
-              }),
-              // Tailscale Mesh -> Worker / Pi links
-              peers.map(function (peer, idx) {
-                var py = stackTop + idx * (pH + pGap) + pH / 2;
-                var pRate = peer.rxBps + peer.txBps;
-                var pSev = !peer.ready ? 'danger' : (peer.dropsErrs > 0 ? 'caution' : 'nominal');
-                var stroke = pSev === 'danger' ? t.danger : (pSev === 'caution' ? t.caution : t.controlSelected);
-                var sw = !peer.ready ? 1.6 : Math.max(1.4, Math.min(4.5, 1.4 + (pRate / maxPeerBps) * 3));
+                stroke: pubSev === 'nominal' ? t.controlSelected : pubSt.color,
+                strokeWidth: Math.max(1.4, Math.min(4.5, 1.4 + (ctrlIf.ens3Bps / maxBps) * 3.1)),
+                strokeOpacity: pubSev === 'nominal' ? 0.65 : 0.85,
+                style: { cursor: 'pointer' },
+                onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick
+              }) : null,
+              // Tailscale Mesh -> every host block
+              hostSlots.map(function (slot) {
+                var nd = slot.node;
+                var offline = nd.ready === false;
+                var drops = nodeDrops[nd.name] || 0;
+                var linkSev = offline ? 'danger' : (drops > 0 ? 'caution' : 'nominal');
+                var linkRate = nd.netIoBps || 0;
+                var sw = offline ? 1.6 : Math.max(1.4, Math.min(4.5, 1.4 + (linkRate / maxBps) * 3.1));
                 var edgeRows = [
-                  { label: 'Path', value: 'Tailscale \u2194 ' + peer.name },
-                  { label: 'State', value: peer.ready ? 'Connected' : 'Offline' },
-                  { label: 'Rate', value: peer.kind === 'pi' ? '\u2014' : fmtRate(pRate) },
-                  { label: 'Drops / Err', value: peer.dropsErrs.toFixed(2) + '/s' }
+                  { label: 'Link', value: 'Tailscale \u2194 ' + shortHostName(nd.name) },
+                  { label: 'State', value: offline ? 'Offline' : 'Connected' },
+                  { label: 'Node Net I/O', value: offline ? '\u2014' : fmtRate(linkRate) },
+                  { label: 'Drops / Errors', value: drops.toFixed(2) + '/s' },
+                  { label: 'Thickness', value: sw.toFixed(1) + 'px (scaled to ' + fmtRate(maxBps) + ' max)' }
                 ];
                 var eh = hoverApi.custom(
-                  { kind: 'health', title: 'Link: ' + peer.name, badge: peer.ready ? 'UP' : 'DOWN', severity: pSev, rows: edgeRows, note: 'Click for link details.' },
-                  { title: 'Tailscale \u2194 ' + peer.name, subtitle: 'Encrypted WireGuard peer path', badge: peer.ready ? 'UP' : 'DOWN', severity: pSev, rows: edgeRows, callout: !peer.ready ? { label: 'Peer Unreachable:', text: peer.fullName + ' is NotReady or offline on the tailnet.', severity: 'danger' } : null }
+                  { kind: 'health', title: 'Link: ' + shortHostName(nd.name), badge: offline ? 'DOWN' : (drops > 0 ? 'WARN' : 'UP'), severity: linkSev, rows: edgeRows, note: 'Width scales with live node network rate.' },
+                  { title: 'Tailscale \u2194 ' + nd.name, subtitle: 'Encrypted WireGuard peer link', badge: offline ? 'OFFLINE' : 'CONNECTED', severity: linkSev, rows: edgeRows, callout: offline ? { label: 'Peer Unreachable:', text: nd.name + ' is NotReady or offline on the tailnet.', severity: 'danger' } : null }
                 );
                 return h('path', {
-                  key: 'lnk-' + peer.name,
-                  d: bezier(hubBox.x + hubBox.w, midY, col3X, py),
+                  key: 'tlnk-' + nd.name,
+                  d: bezier(width / 2, 0, slot.cx, busH),
                   fill: 'none',
-                  stroke: stroke,
+                  stroke: linkSev === 'danger' ? t.danger : (linkSev === 'caution' ? t.caution : t.controlSelected),
                   strokeWidth: sw,
-                  strokeDasharray: !peer.ready ? '5 4' : undefined,
-                  strokeOpacity: !peer.ready ? 0.85 : 0.62,
+                  strokeDasharray: offline ? '5 4' : undefined,
+                  strokeOpacity: offline ? 0.85 : 0.65,
                   style: { cursor: 'pointer' },
-                  onMouseEnter: eh.onMouseEnter,
-                  onMouseMove: eh.onMouseMove,
-                  onMouseLeave: eh.onMouseLeave,
-                  onClick: eh.onClick
+                  onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick
                 });
-              }),
-              // Public Edge Node
-              h('g', { style: { cursor: 'pointer' }, onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick },
-                h('rect', { x: pubBox.x, y: pubBox.y, width: pubBox.w, height: pubBox.h, rx: m.ingresses.length > 0 ? 0 : (m.exposedSvcs.length > 0 ? 4 : 6), fill: m.ingresses.length > 0 ? t.dangerSoft : (m.exposedSvcs.length > 0 ? t.cautionSoft : t.surfaceRaised), stroke: m.ingresses.length > 0 ? t.danger : (m.exposedSvcs.length > 0 ? t.caution : t.lineStrong), strokeWidth: 1 }),
-                h('text', { x: pubBox.x + 10, y: pubBox.y + 20, fill: t.inkStrong, fontSize: '11.5px', fontWeight: 700, fontFamily: UI_FONT }, 'Public Edge'),
-                h('text', { x: pubBox.x + 10, y: pubBox.y + 35, fill: t.muted, fontSize: '9.5px', fontFamily: MONO_FONT }, 'ens3 ' + fmtRate(m.ctrlIf.ens3Bps)),
-                h('text', { x: pubBox.x + 10, y: pubBox.y + 49, fill: m.exposedSvcs.length > 0 ? t.caution : t.faint, fontSize: '9px', fontFamily: MONO_FONT }, m.exposedSvcs.length + ' NodePort \u00b7 ' + m.ingresses.length + ' Ing')
-              ),
-              // Controlplane Node
-              h('g', { style: { cursor: 'pointer' }, onMouseEnter: cpH.onMouseEnter, onMouseMove: cpH.onMouseMove, onMouseLeave: cpH.onMouseLeave, onClick: cpH.onClick },
-                h('rect', { x: cpBox.x, y: cpBox.y, width: cpBox.w, height: cpBox.h, rx: cpSev === 'danger' ? 0 : (cpSev === 'caution' ? 4 : 6), fill: cpSev === 'danger' ? t.dangerSoft : (cpSev === 'caution' ? t.cautionSoft : t.surfaceRaised), stroke: cpSev === 'danger' ? t.danger : (cpSev === 'caution' ? t.caution : t.lineStrong), strokeWidth: 1 }),
-                h('text', { x: cpBox.x + 10, y: cpBox.y + 20, fill: t.inkStrong, fontSize: '11.5px', fontWeight: 700, fontFamily: UI_FONT }, 'controlplane'),
-                h('text', { x: cpBox.x + 10, y: cpBox.y + 35, fill: t.muted, fontSize: '9.5px', fontFamily: MONO_FONT }, 'OVH BHS5 \u00b7 ' + (cp ? cp.pods.length : 0) + ' pods'),
-                h('text', { x: cpBox.x + 10, y: cpBox.y + 49, fill: t.faint, fontSize: '9px', fontFamily: MONO_FONT }, 'ts0 ' + fmtRate(m.ctrlIf.ts0Bps))
-              ),
-              // Tailscale Hub Node
-              h('g', { style: { cursor: 'pointer' }, onMouseEnter: hubH.onMouseEnter, onMouseMove: hubH.onMouseMove, onMouseLeave: hubH.onMouseLeave, onClick: hubH.onClick },
-                h('rect', { x: hubBox.x, y: hubBox.y, width: hubBox.w, height: hubBox.h, rx: topSev === 'danger' ? 0 : 6, fill: topSev === 'danger' ? t.dangerSoft : t.actionPrimary, stroke: topSev === 'danger' ? t.danger : t.lineStrong, strokeWidth: 1 }),
-                h('text', { x: hubBox.x + hubBox.w / 2, y: hubBox.y + 24, textAnchor: 'middle', fill: t.inkStrong, fontSize: '11.5px', fontWeight: 700, fontFamily: UI_FONT }, 'Tailscale'),
-                h('text', { x: hubBox.x + hubBox.w / 2, y: hubBox.y + 39, textAnchor: 'middle', fill: t.muted, fontSize: '9.5px', fontFamily: MONO_FONT }, 'tailscale0'),
-                h('text', { x: hubBox.x + hubBox.w / 2, y: hubBox.y + 54, textAnchor: 'middle', fill: topSev === 'danger' ? t.danger : t.muted, fontSize: '9px', fontFamily: MONO_FONT }, onlineNodes + '/' + totalNodes + ' online')
-              ),
-              // Worker / Pi Nodes
-              peers.map(function (peer, idx) {
-                var py = stackTop + idx * (pH + pGap);
-                var pSev = !peer.ready ? 'danger' : (peer.dropsErrs > 0 ? 'caution' : 'nominal');
-                var pSt = sevStyle(pSev, t);
-                var pRateText = peer.kind === 'pi' ? (peer.ready ? 'kiosk up' : 'kiosk down') : (!peer.ready ? 'OFFLINE' : ('\u2193' + fmtRate(peer.rxBps) + ' \u2191' + fmtRate(peer.txBps)));
-                var pRows = [
-                  { label: 'Status', value: peer.ready ? 'Ready' : 'Offline' },
-                  { label: 'Rx / Tx', value: peer.kind === 'pi' ? '\u2014' : (fmtRate(peer.rxBps) + ' / ' + fmtRate(peer.txBps)) },
-                  { label: 'Pods', value: peer.kind === 'pi' ? 'external kiosk' : String(peer.pods.length) },
-                  { label: 'Drops / Err', value: peer.dropsErrs.toFixed(2) + '/s' }
-                ];
-                var ph = hoverApi.custom(
-                  { kind: 'health', title: peer.name, badge: peer.ready ? 'UP' : 'OFFLINE', severity: pSev, rows: pRows, note: peer.gateways.length ? ('Gateways: ' + peer.gateways.join(', ')) : 'Click for full details.' },
-                  { title: peer.fullName, subtitle: peer.gateways.length ? ('Gateways: ' + peer.gateways.join(', ')) : 'Tailscale worker node', badge: peer.ready ? 'READY' : 'OFFLINE', severity: pSev, rows: pRows, items: peer.pods.length ? { heading: 'Pods (' + peer.pods.length + ')', entries: makePodEntries(peer.pods, peer.ready, light) } : null }
-                );
-                return h('g', { key: 'peer-' + peer.name, style: { cursor: 'pointer' }, onMouseEnter: ph.onMouseEnter, onMouseMove: ph.onMouseMove, onMouseLeave: ph.onMouseLeave, onClick: ph.onClick },
-                  h('rect', { x: col3X, y: py, width: col3W, height: pH, rx: pSev === 'danger' ? 0 : (pSev === 'caution' ? 4 : 6), fill: pSev === 'nominal' ? t.surfaceRaised : pSt.bg, stroke: pSt.border, strokeWidth: 1 }),
-                  h('text', { x: col3X + 8, y: py + pH / 2 + 3.5, fill: pSev === 'danger' ? t.danger : t.inkStrong, fontSize: '11px', fontWeight: 600, fontFamily: UI_FONT }, peer.name),
-                  h('text', { x: col3X + col3W - 8, y: py + pH / 2 + 3.5, textAnchor: 'end', fill: pSev === 'danger' ? t.danger : (pSev === 'caution' ? t.caution : t.muted), fontSize: '9px', fontFamily: MONO_FONT }, pRateText)
-                );
               })
             )
+          ),
+          // Bottom row: the ACTUAL Cluster Fleet host cards with nested pod boxes!
+          h('div', { style: { position: 'relative', flex: 1, minHeight: 0, height: hostAreaH + 'px', overflow: 'hidden' } },
+            hostSlots.map(function (slot) {
+              var node = slot.node;
+              var theme = hostTheme(node, light);
+              var tileW = Math.max(0, slot.w - gutter);
+              var tileH = Math.max(0, hostAreaH - 2);
+              var innerW = Math.max(0, tileW - 8);
+              var innerH = Math.max(0, tileH - headerH - 8);
+              var podRects = squarify(
+                node.pods.map(function (p) { return { item: p, value: 1 }; }),
+                0, 0, innerW, innerH, 3.2
+              );
+              var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
+              var nh = hoverApi.node(node);
+
+              return h('div', {
+                key: 'th-' + node.name,
+                onMouseEnter: nh.onMouseEnter,
+                onMouseMove: nh.onMouseMove,
+                onMouseLeave: nh.onMouseLeave,
+                onClick: nh.onClick,
+                style: {
+                  position: 'absolute',
+                  left: (slot.x + gutter * 0.5) + 'px',
+                  top: '0px',
+                  width: tileW + 'px',
+                  height: tileH + 'px',
+                  boxSizing: 'border-box',
+                  background: theme.bg,
+                  border: '1px solid ' + ((nodeHovered && theme.severity === 'nominal') ? t.lineStrong : theme.border),
+                  borderRadius: theme.radius,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  transition: 'border-color 100ms ease'
+                }
+              },
+                h('div', {
+                  style: { height: headerH + 'px', flexShrink: 0, padding: '4px 7px 2px 7px', display: 'flex', alignItems: 'center', gap: '6px' }
+                },
+                  h('span', {
+                    style: { fontSize: tileW < 150 ? '11.5px' : '12.5px', fontWeight: 700, letterSpacing: '-0.01em', fontFamily: UI_FONT, color: theme.titleColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 }
+                  }, tileW < 140 ? shortHostName(node.name).replace('controlplane', 'ctrl') : shortHostName(node.name)),
+                  h('div', { style: { flex: '1 1 30px', minWidth: '28px', display: 'flex', alignItems: 'center', gap: '3px' } },
+                    renderHostBar(node.cpu, light, theme.offline),
+                    renderHostBar(node.mem, light, theme.offline),
+                    renderHostBar(node.disk, light, theme.offline),
+                    showHostIo ? renderHostBar(node.diskIoPct, light, theme.offline) : null,
+                    showHostIo ? renderHostBar(node.netIoPct, light, theme.offline) : null
+                  ),
+                  theme.label
+                    ? h('span', { style: { fontSize: '9px', fontWeight: 600, lineHeight: 1.2, color: theme.badgeColor, background: theme.badgeBg, borderRadius: theme.badgeRadius, padding: '1px 4px', flexShrink: 0 } }, theme.label)
+                    : h('span', { style: { fontSize: '9px', fontFamily: MONO_FONT, color: t.muted, background: t.surfaceRaised, borderRadius: '9999px', padding: '1px 5px', flexShrink: 0 } }, String(node.pods.length))
+                ),
+                h('div', { style: { position: 'relative', flex: 1, margin: '4px', overflow: 'hidden' } },
+                  node.pods.length > 0 && innerW > 8 && innerH > 8
+                    ? podRects.map(function (pr) {
+                        var pod = pr.item;
+                        var pt = podTheme(pod, dimSystem, theme.offline, light);
+                        var isPodHovered = hovered && hovered.kind === 'pod' &&
+                          hovered.node.name === node.name && hovered.pod &&
+                          hovered.pod.namespace === pod.namespace && hovered.pod.name === pod.name;
+                        return renderPodBox(node, pr, pt, isPodHovered, hoverApi, light, theme.offline);
+                      })
+                    : h('div', { style: { width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', color: t.faint } }, 'No pods')
+                )
+              );
+            })
           )
         );
       }
 
+      // Expanded Trust-Boundary Map: 3 rich boundary tiers with gateway upstream health & namespace posture cards
       function renderNetBoundaryPanel(series, width, height, hoverApi, light) {
         var t = getTokens(light);
         var m = buildNetworkModel(series);
+
+        var excessEns3 = (m.ctrlIf.ens3Bps > 0 && m.ctrlIf.ts0Bps >= 0) ? (m.ctrlIf.ens3Bps - 1.3 * m.ctrlIf.ts0Bps) : 0;
+        var ens3Warn = excessEns3 > 102400;
+
         var pubItems = [
-          { label: 'controlplane ens3', value: fmtRate(m.ctrlIf.ens3Bps), severity: 'nominal', detail: 'Public cloud VM interface. Host firewall drops unsolicited traffic.' }
+          {
+            label: 'controlplane ens3',
+            value: fmtRate(m.ctrlIf.ens3Bps),
+            sub: ens3Warn ? 'above ts0 baseline' : 'public interface',
+            severity: ens3Warn ? 'caution' : 'nominal',
+            detail: 'OVH public NIC. Combined rate ' + fmtRate(m.ctrlIf.ens3Bps) + ' vs tailscale0 ' + fmtRate(m.ctrlIf.ts0Bps) + '. Host firewall drops unsolicited inbound LAN/WAN traffic.'
+          }
         ];
         for (var s = 0; s < m.exposedSvcs.length; s++) {
           var svc = m.exposedSvcs[s];
-          pubItems.push({ label: svc.namespace + '/' + svc.name, value: svc.type, severity: svc.type === 'LoadBalancer' ? 'danger' : 'caution', detail: 'Non-ClusterIP Service reachable outside default pod networking.' });
+          pubItems.push({ label: svc.namespace + '/' + svc.name, value: svc.type, sub: 'exposed service', severity: svc.type === 'LoadBalancer' ? 'danger' : 'caution', detail: 'Non-ClusterIP Service reachable outside default pod networking.' });
         }
         for (var ig = 0; ig < m.ingresses.length; ig++) {
           var ing = m.ingresses[ig];
-          pubItems.push({ label: ing.namespace + '/' + ing.name, value: 'Ingress', severity: 'danger', detail: 'Ingress routes external HTTP/HTTPS traffic into the cluster.' });
+          pubItems.push({ label: ing.namespace + '/' + ing.name, value: 'Ingress', sub: 'public route', severity: 'danger', detail: 'Ingress object routes external HTTP/HTTPS traffic into the cluster.' });
         }
-        var tunnelPods = m.pods.filter(function (p) { return p.shortName === 'mail-inbound-tunnel'; });
-        for (var tp = 0; tp < tunnelPods.length; tp++) {
-          pubItems.push({ label: tunnelPods[tp].namespace + '/' + tunnelPods[tp].shortName, value: tunnelPods[tp].phase, severity: tunnelPods[tp].phase === 'Running' ? 'nominal' : 'caution', detail: 'Outbound tunnel bridging external mail traffic into mail-inbound-bridge.' });
+        var extEgressPods = m.pods.filter(function (p) { return p.shortName === 'mail-inbound-tunnel' || p.shortName === 'vpn' || p.shortName === 'friends-vpn'; });
+        for (var ep = 0; ep < extEgressPods.length; ep++) {
+          var epo = extEgressPods[ep];
+          if (pubItems.some(function (x) { return x.label === epo.namespace + '/' + epo.shortName; })) { continue; }
+          pubItems.push({ label: epo.namespace + '/' + epo.shortName, value: epo.phase, sub: epo.gatewayRole || 'egress tunnel', severity: epo.phase === 'Running' ? 'nominal' : 'caution', detail: 'External tunnel/VPN pod (' + epo.phase + ') on ' + shortHostName(epo.node) + '.' });
         }
 
         var tailnetItems = [];
-        var gwPods = m.pods.filter(function (p) { return p.gatewayRole && p.shortName !== 'mail-inbound-tunnel'; });
+        var gwPods = m.pods.filter(function (p) { return p.gatewayRole && p.shortName !== 'mail-inbound-tunnel' && p.shortName !== 'friends-vpn'; });
         var seenGw = {};
         for (var g = 0; g < gwPods.length; g++) {
           var gp = gwPods[g];
           var gk = gp.namespace + '/' + gp.shortName;
           if (seenGw[gk]) { continue; }
           seenGw[gk] = true;
-          var nsInfo = m.nsMap[gp.namespace];
-          var pendingInNs = nsInfo ? nsInfo.pods.filter(function (xp) { return xp.phase !== 'Running'; }).length : 0;
-          var gSev = gp.phase !== 'Running' ? 'danger' : (pendingInNs > 0 ? 'caution' : 'nominal');
-          tailnetItems.push({ label: gk, value: gp.gatewayRole, severity: gSev, ns: gp.namespace, detail: gp.phase + ' on ' + shortHostName(gp.node) + (pendingInNs > 0 ? (' \u00b7 ' + pendingInNs + ' non-Running pod(s) in namespace') : '') });
+          var upKeys = GATEWAY_UPSTREAMS[gk] || [];
+          var upBad = 0;
+          var upNames = [];
+          for (var u = 0; u < upKeys.length; u++) {
+            var uk = upKeys[u];
+            upNames.push(uk.split('/')[1]);
+            var matches = m.pods.filter(function (xp) { return (xp.namespace + '/' + xp.shortName) === uk; });
+            var hasRunning = matches.some(function (xp) { return xp.phase === 'Running'; });
+            if (!hasRunning) { upBad++; }
+          }
+          var gSev = gp.phase !== 'Running' ? 'danger' : (upBad > 0 ? 'caution' : 'nominal');
+          tailnetItems.push({
+            label: gk,
+            value: gp.gatewayRole,
+            sub: upNames.length ? ('\u2192 ' + upNames.join(', ')) : ('on ' + shortHostName(gp.node)),
+            severity: gSev,
+            ns: gp.namespace,
+            detail: gp.phase + ' on ' + shortHostName(gp.node) + (upBad > 0 ? (' \u00b7 ' + upBad + ' upstream workload(s) not Running.') : ' \u00b7 all declared upstreams Running.')
+          });
         }
         if (m.piUp !== null) {
-          tailnetItems.push({ label: 'grafana-pi', value: m.piUp ? 'kiosk up' : 'kiosk down', severity: m.piUp ? 'nominal' : 'danger', detail: 'Tailnet-only Grafana display kiosk.' });
+          tailnetItems.push({ label: 'grafana-pi', value: m.piUp ? 'UP' : 'DOWN', sub: 'wallboard kiosk', severity: m.piUp ? 'nominal' : 'danger', detail: 'Tailnet-only Grafana display client.' });
         }
 
         var systemExempt = { 'kube-system': true, 'kube-public': true, 'kube-node-lease': true };
@@ -4882,247 +5034,156 @@ data:
           var noNp = ns.name !== 'kube-system' && ns.netPolCount === 0;
           var priv = !systemExempt[ns.name] && ns.psa !== 'restricted';
           var sev = (noNp || ns.hostNetCount > 0) ? 'danger' : (priv ? 'caution' : 'nominal');
-          return { ns: ns, severity: sev, noNp: noNp, priv: priv };
+          var runningCnt = ns.pods.filter(function (p) { return p.phase === 'Running'; }).length;
+          return { ns: ns, severity: sev, noNp: noNp, priv: priv, runningCnt: runningCnt };
+        });
+        var sevOrder = { danger: 0, caution: 1, nominal: 2 };
+        nsItems.sort(function (a, b) {
+          var d = sevOrder[a.severity] - sevOrder[b.severity];
+          return d !== 0 ? d : a.ns.name.localeCompare(b.ns.name);
         });
 
-        function chip(label, value, severity, modalSpec, ttRows) {
+        var flagCnt = nsItems.filter(function (x) { return x.severity !== 'nominal'; }).length + m.exposedSvcs.length + m.ingresses.length;
+        var bSev = nsItems.some(function (x) { return x.severity === 'danger'; }) || m.ingresses.length > 0 ? 'danger' : (flagCnt > 0 ? 'caution' : 'nominal');
+        var bSt = sevStyle(bSev, t);
+
+        function boundaryCard(label, value, sub, severity, modalSpec, ttRows) {
           var st = sevStyle(severity, t);
           var isFlag = severity !== 'nominal';
           var ch = hoverApi.custom(
-            { kind: 'health', title: label, badge: value, severity: severity, rows: ttRows, note: 'Click for details.' },
+            { kind: 'health', title: label, badge: value, severity: severity, rows: ttRows, note: sub || 'Click for details.' },
             modalSpec
           );
           return h('div', {
             key: label + value,
-            onMouseEnter: ch.onMouseEnter,
-            onMouseMove: ch.onMouseMove,
-            onMouseLeave: ch.onMouseLeave,
-            onClick: ch.onClick,
+            onMouseEnter: ch.onMouseEnter, onMouseMove: ch.onMouseMove, onMouseLeave: ch.onMouseLeave, onClick: ch.onClick,
             style: {
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '4px 7px',
+              padding: '5px 8px',
               background: isFlag ? st.bg : t.surface,
               border: '1px solid ' + st.border,
               borderRadius: st.radius,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
               cursor: 'pointer',
-              maxWidth: '100%'
+              minWidth: 0
             }
           },
-            h('span', { style: { fontSize: '10.5px', fontWeight: 600, color: severity === 'danger' ? t.danger : (isFlag ? t.inkStrong : t.ink), fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, label),
-            h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: isFlag ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, value)
-          );
-        }
-
-        var warnCnt = nsItems.filter(function (x) { return x.severity !== 'nominal'; }).length + m.exposedSvcs.length + m.ingresses.length;
-        var bSev = nsItems.some(function (x) { return x.severity === 'danger'; }) || m.ingresses.length > 0 ? 'danger' : (warnCnt > 0 ? 'caution' : 'nominal');
-        var bSt = sevStyle(bSev, t);
-
-        function tier(title, sub, borderCol, children) {
-          return h('div', {
-            style: { flex: '1 1 auto', minHeight: 0, background: t.surfaceRaised, border: '1px solid ' + borderCol, borderRadius: '6px', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' }
-          },
-            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexShrink: 0 } },
-              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: t.muted, letterSpacing: '0.04em' } }, title),
-              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, sub)
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
+              h('span', { style: { fontSize: '11px', fontWeight: 600, color: severity === 'danger' ? t.danger : (isFlag ? t.inkStrong : t.ink), fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, label),
+              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', fontWeight: isFlag ? 600 : 400, color: isFlag ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, value)
             ),
-            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start', gap: '4px' } }, children)
+            sub ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, sub) : null
           );
         }
+
+        function miniTag(text, sev) {
+          var st = sevStyle(sev, t);
+          return h('span', {
+            style: {
+              fontFamily: MONO_FONT,
+              fontSize: '8.5px',
+              fontWeight: sev !== 'nominal' ? 600 : 400,
+              padding: '1px 4px',
+              borderRadius: sev === 'danger' ? '0px' : (sev === 'caution' ? '3px' : '4px'),
+              background: sev !== 'nominal' ? st.bg : t.surfaceRaised,
+              color: sev !== 'nominal' ? st.color : t.muted,
+              whiteSpace: 'nowrap'
+            }
+          }, text);
+        }
+
+        var nsCols = width >= 980 ? 'repeat(4, minmax(0, 1fr))' : (width >= 660 ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))');
 
         return h('div', {
           style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
         },
           h('div', { style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 } },
             h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Trust-Boundary Map'),
-            renderStatusBadge(warnCnt > 0 ? (warnCnt + ' review') : 'Isolated', bSt.bg, bSt.color, bSev === 'nominal' ? '9999px' : bSt.radius)
+            renderStatusBadge(flagCnt > 0 ? (flagCnt + ' review') : 'Isolated', bSt.bg, bSt.color, bSev === 'nominal' ? '9999px' : bSt.radius)
           ),
-          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' } },
-            tier('PUBLIC INTERNET', m.exposedSvcs.length + ' svc \u00b7 ' + m.ingresses.length + ' ing', (m.exposedSvcs.length || m.ingresses.length) ? t.caution : t.line, pubItems.map(function (it) {
-              var r = [{ label: 'Boundary', value: 'Public Internet' }, { label: 'Detail', value: it.value }];
-              return chip(it.label, it.value, it.severity, { title: it.label, subtitle: 'Public Internet Boundary', badge: it.value, severity: it.severity, rows: r, callout: { label: 'Exposure:', text: it.detail, severity: it.severity } }, r);
-            })),
-            tier('TAILNET MESH (tailscale0)', tailnetItems.length + ' gateways', t.line, tailnetItems.map(function (it) {
-              var r = [{ label: 'Boundary', value: 'Tailscale Mesh' }, { label: 'Role', value: it.value }];
-              var nsPods = it.ns && m.nsMap[it.ns] ? makePodEntries(m.nsMap[it.ns].pods, true, light) : [];
-              return chip(it.label, it.value, it.severity, { title: it.label, subtitle: 'Tailnet Serve / Gateway', badge: it.value, severity: it.severity, rows: r, callout: { label: 'Status:', text: it.detail, severity: it.severity }, items: nsPods.length ? { heading: 'Namespace Pods (' + nsPods.length + ')', entries: nsPods } : null }, r);
-            })),
-            tier('ISOLATED CLUSTER (default-deny)', nsItems.length + ' namespaces', t.line, nsItems.map(function (it) {
-              var ns = it.ns;
-              var tag = it.noNp ? '0 NP' : (ns.psa === 'restricted' ? (ns.netPolCount + ' NP') : ns.psa);
-              var r = [
-                { label: 'NetworkPolicies', value: String(ns.netPolCount) },
-                { label: 'PodSecurity', value: ns.psa },
-                { label: 'hostNetwork Pods', value: String(ns.hostNetCount) },
-                { label: 'Active Pods', value: String(ns.pods.length) }
-              ];
-              return chip(ns.name, tag, it.severity, { title: ns.name, subtitle: 'Kubernetes Namespace', badge: ns.psa, severity: it.severity, rows: r, callout: it.severity !== 'nominal' ? { label: 'Policy Review:', text: it.noNp ? 'No NetworkPolicies found in this namespace.' : (ns.hostNetCount > 0 ? 'Contains pod(s) with hostNetwork enabled.' : 'PodSecurity enforce is "' + ns.psa + '" (not "restricted").'), severity: it.severity } : null, items: { heading: 'Pods (' + ns.pods.length + ')', entries: makePodEntries(ns.pods, true, light) } }, r);
-            }))
-          )
-        );
-      }
-
-      function renderNetFlowsPanel(series, width, height, hoverApi, light) {
-        var t = getTokens(light);
-        var m = buildNetworkModel(series);
-        var podByKey = {};
-        for (var i = 0; i < m.pods.length; i++) {
-          var p = m.pods[i];
-          var k = p.namespace + '/' + p.shortName;
-          if (!podByKey[k] || (p.phase === 'Running' && podByKey[k].phase !== 'Running')) {
-            podByKey[k] = p;
-          }
-        }
-
-        var flowSpecs = [
-          { ns: 'monitoring', src: 'monitoring/monitoring-proxy', dst: 'monitoring/grafana', policy: 'monitoring-proxy \u2192 grafana' },
-          { ns: 'monitoring', src: 'monitoring/grafana', dst: 'monitoring/prometheus', policy: 'grafana \u2192 prometheus:9090' },
-          { ns: 'monitoring', src: 'monitoring/prometheus', dst: 'monitoring/kube-state-metrics', policy: 'prometheus \u2192 kube-state-metrics:8080' },
-          { ns: 'calibre-web', src: 'calibre-web/edge', dst: 'calibre-web/calibre-web', policy: 'edge-upstream' },
-          { ns: 'qbittorrent', src: 'qbittorrent/edge', dst: 'qbittorrent/qbittorrent', policy: 'edge-upstream' },
-          { ns: 'qbittorrent', src: 'qbittorrent/edge', dst: 'qbittorrent/download-files', policy: 'edge-upstream' },
-          { ns: 'sabnzbd', src: 'sabnzbd/edge', dst: 'sabnzbd/sabnzbd', policy: 'edge-upstream' },
-          { ns: 'mail', src: 'mail/edge', dst: 'mail/roundcube', policy: 'edge-upstream' },
-          { ns: 'mail', src: 'mail/edge', dst: 'mail/stalwart', policy: 'edge-upstream' },
-          { ns: 'mail', src: 'mail/mail-inbound-tunnel', dst: 'mail/mail-inbound-bridge', policy: 'mail-inbound-bridge' },
-          { ns: 'mail', src: 'mail/mail-inbound-bridge', dst: 'mail/stalwart', policy: 'stalwart ingress' },
-          { ns: 'tv', src: 'tv/edge', dst: 'tv/tv', policy: 'edge-upstream' },
-          { ns: 'friends-vpn', src: 'friends-vpn/friends-vpn-portal', dst: 'friends-vpn/friends-vpn', policy: 'friends-vpn-portal-egress' }
-        ];
-
-        var edges = [];
-        var nodeSet = {};
-        var degradedCnt = 0;
-        for (var fi = 0; fi < flowSpecs.length; fi++) {
-          var fs = flowSpecs[fi];
-          var sPod = podByKey[fs.src];
-          var dPod = podByKey[fs.dst];
-          if (!sPod && !dPod) { continue; }
-          var sUp = sPod && sPod.phase === 'Running';
-          var dUp = dPod && dPod.phase === 'Running';
-          var sev = (!sUp || !dUp) ? 'danger' : (((sPod.dropsErrs || 0) + (dPod.dropsErrs || 0)) > 0 ? 'caution' : 'nominal');
-          if (sev !== 'nominal') { degradedCnt++; }
-          var rate = (sPod ? (sPod.rxBps + sPod.txBps) : 0) + (dPod ? (dPod.rxBps + dPod.txBps) : 0);
-          edges.push({ src: fs.src, dst: fs.dst, policy: fs.policy, ns: fs.ns, sPod: sPod, dPod: dPod, sev: sev, rate: rate });
-          nodeSet[fs.src] = sPod || { namespace: fs.ns, shortName: fs.src.split('/')[1], phase: 'Missing', rxBps: 0, txBps: 0, dropsErrs: 0, node: '' };
-          nodeSet[fs.dst] = dPod || { namespace: fs.ns, shortName: fs.dst.split('/')[1], phase: 'Missing', rxBps: 0, txBps: 0, dropsErrs: 0, node: '' };
-        }
-
-        // Assign columns by topological role
-        var inDeg = {};
-        var outDeg = {};
-        var keys = Object.keys(nodeSet);
-        for (var k = 0; k < keys.length; k++) { inDeg[keys[k]] = 0; outDeg[keys[k]] = 0; }
-        for (var e = 0; e < edges.length; e++) { outDeg[edges[e].src]++; inDeg[edges[e].dst]++; }
-        var col0 = [];
-        var col1 = [];
-        var col2 = [];
-        for (var k2 = 0; k2 < keys.length; k2++) {
-          var kk = keys[k2];
-          if (inDeg[kk] === 0) { col0.push(kk); }
-          else if (outDeg[kk] === 0) { col2.push(kk); }
-          else { col1.push(kk); }
-        }
-        col0.sort(); col1.sort(); col2.sort();
-
-        var svgW = Math.max(240, width - 16);
-        var svgH = Math.max(140, height - 34);
-        var padX = 8;
-        var colGap = Math.max(26, svgW * 0.08);
-        var cols = [col0, col1, col2].filter(function (c) { return c.length > 0; });
-        var colW = Math.max(92, (svgW - padX * 2 - colGap * Math.max(0, cols.length - 1)) / Math.max(1, cols.length));
-        var pos = {};
-        for (var ci = 0; ci < cols.length; ci++) {
-          var arr = cols[ci];
-          var cx = padX + ci * (colW + colGap);
-          var rowGap = 5;
-          var bh = Math.max(20, Math.min(34, (svgH - 12 - (arr.length - 1) * rowGap) / Math.max(1, arr.length)));
-          var totalH = arr.length * bh + Math.max(0, arr.length - 1) * rowGap;
-          var sy0 = Math.max(6, (svgH - totalH) / 2);
-          for (var ri = 0; ri < arr.length; ri++) {
-            pos[arr[ri]] = { x: cx, y: sy0 + ri * (bh + rowGap), w: colW, h: bh };
-          }
-        }
-
-        var maxRate = 1024;
-        for (var mr = 0; mr < edges.length; mr++) {
-          if (edges[mr].rate > maxRate) { maxRate = edges[mr].rate; }
-        }
-
-        var badgeSev = degradedCnt > 0 ? 'danger' : 'nominal';
-        var badgeSt = sevStyle(badgeSev, t);
-
-        return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
-        },
-          h('div', { style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 } },
-            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Service & Policy Flow Graph'),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px' } },
-              renderStatusBadge('Policy + cAdvisor', t.surfaceRaised, t.muted, '9999px'),
-              degradedCnt > 0 ? renderStatusBadge(degradedCnt + ' degraded', badgeSt.bg, badgeSt.color, badgeSt.radius) : null
-            )
-          ),
-          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', overflow: 'hidden' } },
-            h('svg', { width: svgW, height: svgH, viewBox: '0 0 ' + svgW + ' ' + svgH, style: { display: 'block', width: '100%', height: '100%' } },
-              edges.map(function (ed, idx) {
-                var a = pos[ed.src];
-                var b = pos[ed.dst];
-                if (!a || !b) { return null; }
-                var x1 = a.x + a.w;
-                var y1 = a.y + a.h / 2;
-                var x2 = b.x;
-                var y2 = b.y + b.h / 2;
-                var dx = Math.max(18, (x2 - x1) * 0.5);
-                var st = sevStyle(ed.sev, t);
+          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '6px', overflow: 'hidden' } },
+            // Tier 1: Public Internet Boundary
+            h('div', {
+              style: { flexShrink: 0, background: t.surfaceRaised, border: '1px solid ' + ((m.exposedSvcs.length || m.ingresses.length || ens3Warn) ? t.caution : t.line), borderRadius: '6px', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px' }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: t.muted, letterSpacing: '0.04em' } }, '01 PUBLIC INTERNET BOUNDARY'),
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, m.exposedSvcs.length + ' exposed svc \u00b7 ' + m.ingresses.length + ' ingress')
+              ),
+              h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: '4px' } }, pubItems.map(function (it) {
+                var r = [{ label: 'Boundary', value: 'Public Internet' }, { label: 'State', value: it.value }];
+                return boundaryCard(it.label, it.value, it.sub, it.severity, { title: it.label, subtitle: 'Public Internet Boundary', badge: it.value, severity: it.severity, rows: r, callout: { label: 'Exposure:', text: it.detail, severity: it.severity } }, r);
+              }))
+            ),
+            // Tier 2: Tailnet Mesh Gateways
+            h('div', {
+              style: { flexShrink: 0, background: t.surfaceRaised, border: '1px solid ' + t.line, borderRadius: '6px', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px' }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: t.muted, letterSpacing: '0.04em' } }, '02 TAILNET MESH GATEWAYS (tailscale0)'),
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, tailnetItems.length + ' gateways')
+              ),
+              h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: '4px' } }, tailnetItems.map(function (it) {
+                var r = [{ label: 'Boundary', value: 'Tailscale Mesh' }, { label: 'Role', value: it.value }, { label: 'Upstreams', value: it.sub }];
+                var nsPods = it.ns && m.nsMap[it.ns] ? makePodEntries(m.nsMap[it.ns].pods, true) : [];
+                return boundaryCard(it.label, it.value, it.sub, it.severity, { title: it.label, subtitle: 'Tailnet Serve / Gateway', badge: it.value, severity: it.severity, rows: r, callout: { label: 'Status:', text: it.detail, severity: it.severity }, items: nsPods.length ? { heading: 'Namespace Pods (' + nsPods.length + ')', entries: nsPods } : null }, r);
+              }))
+            ),
+            // Tier 3: Isolated Cluster Namespaces
+            h('div', {
+              style: { flex: 1, minHeight: 0, background: t.surfaceRaised, border: '1px solid ' + t.line, borderRadius: '6px', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 } },
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: t.muted, letterSpacing: '0.04em' } }, '03 ISOLATED CLUSTER NAMESPACES (default-deny)'),
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, nsItems.length + ' namespaces')
+              ),
+              h('div', {
+                style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: nsCols, gap: '4px', alignContent: 'start' }
+              }, nsItems.map(function (it) {
+                var ns = it.ns;
+                var st = sevStyle(it.severity, t);
+                var isFlag = it.severity !== 'nominal';
                 var rows = [
-                  { label: 'Policy', value: ed.policy },
-                  { label: 'Source', value: ed.src + ' (' + (ed.sPod ? ed.sPod.phase : 'Missing') + ')' },
-                  { label: 'Target', value: ed.dst + ' (' + (ed.dPod ? ed.dPod.phase : 'Missing') + ')' },
-                  { label: 'Combined Rate', value: fmtRate(ed.rate) }
+                  { label: 'Pods Running', value: it.runningCnt + ' / ' + ns.pods.length },
+                  { label: 'NetworkPolicies', value: String(ns.netPolCount) },
+                  { label: 'PodSecurity enforce', value: ns.psa },
+                  { label: 'hostNetwork Pods', value: String(ns.hostNetCount) }
                 ];
-                var eh = hoverApi.custom(
-                  { kind: 'health', title: ed.src.split('/')[1] + ' \u2192 ' + ed.dst.split('/')[1], badge: ed.sev === 'danger' ? 'DEGRADED' : (ed.sev === 'caution' ? 'WARN' : 'OK'), severity: ed.sev, rows: rows, note: 'Derived from NetworkPolicy + live cAdvisor rates.' },
-                  { title: ed.src.split('/')[1] + ' \u2192 ' + ed.dst.split('/')[1], subtitle: 'Namespace: ' + ed.ns + ' \u00b7 Policy: ' + ed.policy, badge: ed.sev === 'danger' ? 'DEGRADED' : 'ACTIVE', severity: ed.sev, rows: rows, callout: { label: 'Telemetry Scope:', text: 'Flannel does not export live L3/L4 socket tuples. Edge existence comes from declared NetworkPolicy paths; color/thickness reflect live pod health and cAdvisor throughput.', severity: ed.sev === 'danger' ? 'danger' : 'nominal' } }
-                );
-                return h('path', {
-                  key: 'fe-' + idx,
-                  d: 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' C' + (x1 + dx).toFixed(1) + ',' + y1.toFixed(1) + ' ' + (x2 - dx).toFixed(1) + ',' + y2.toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1),
-                  fill: 'none',
-                  stroke: ed.sev === 'nominal' ? t.controlSelected : st.color,
-                  strokeWidth: ed.sev === 'danger' ? 1.8 : Math.max(1.3, Math.min(4, 1.3 + (ed.rate / maxRate) * 2.7)),
-                  strokeDasharray: ed.sev === 'danger' ? '4 3' : undefined,
-                  strokeOpacity: ed.sev === 'danger' ? 0.85 : 0.62,
-                  style: { cursor: 'pointer' },
-                  onMouseEnter: eh.onMouseEnter,
-                  onMouseMove: eh.onMouseMove,
-                  onMouseLeave: eh.onMouseLeave,
-                  onClick: eh.onClick
-                });
-              }),
-              keys.map(function (kk) {
-                var nd = nodeSet[kk];
-                var box = pos[kk];
-                if (!box) { return null; }
-                var up = nd.phase === 'Running';
-                var sev = !up ? 'danger' : (nd.dropsErrs > 0 ? 'caution' : 'nominal');
-                var st = sevStyle(sev, t);
-                var label = nd.shortName === 'edge' ? (nd.namespace + '/edge') : nd.shortName;
-                var rows = [
-                  { label: 'Namespace', value: nd.namespace },
-                  { label: 'Phase', value: nd.phase },
-                  { label: 'Node', value: nd.node ? shortHostName(nd.node) : '\u2014' },
-                  { label: 'Rx / Tx', value: fmtRate(nd.rxBps || 0) + ' / ' + fmtRate(nd.txBps || 0) }
-                ];
+                if (m.hasSaData) { rows.push({ label: 'Elevated SAs', value: String(ns.elevatedSaCount) }); }
+                if (m.hasLimData) { rows.push({ label: 'Missing Limits', value: String(ns.noLimitCount) }); }
                 var nh = hoverApi.custom(
-                  { kind: 'health', title: label, badge: nd.phase, severity: sev, rows: rows, note: 'Click for workload details.' },
-                  { title: label, subtitle: nd.namespace + (nd.node ? (' on ' + nd.node) : ''), badge: nd.phase, severity: sev, rows: rows, callout: !up ? { label: 'Workload Not Ready:', text: 'Pod is in ' + nd.phase + ' state; downstream/upstream flows may be interrupted.', severity: 'danger' } : null }
+                  { kind: 'health', title: ns.name, badge: ns.psa, severity: it.severity, rows: rows, note: 'Click for pods and isolation posture.' },
+                  { title: ns.name, subtitle: 'Kubernetes Namespace', badge: ns.psa, severity: it.severity, rows: rows, callout: isFlag ? { label: 'Boundary Review:', text: it.noNp ? 'Namespace has zero NetworkPolicies.' : (ns.hostNetCount > 0 ? 'Contains pod(s) sharing host network namespace.' : 'PodSecurity enforce is "' + ns.psa + '" (not "restricted").'), severity: it.severity } : null, items: { heading: 'Pods (' + ns.pods.length + ')', entries: makePodEntries(ns.pods, true) } }
                 );
-                return h('g', { key: 'fn-' + kk, style: { cursor: 'pointer' }, onMouseEnter: nh.onMouseEnter, onMouseMove: nh.onMouseMove, onMouseLeave: nh.onMouseLeave, onClick: nh.onClick },
-                  h('rect', { x: box.x, y: box.y, width: box.w, height: box.h, rx: sev === 'danger' ? 0 : (sev === 'caution' ? 4 : 6), fill: sev === 'nominal' ? t.surfaceRaised : st.bg, stroke: st.border, strokeWidth: 1 }),
-                  h('text', { x: box.x + 7, y: box.y + box.h / 2 + 3.5, fill: sev === 'danger' ? t.danger : t.inkStrong, fontSize: '10px', fontWeight: 600, fontFamily: UI_FONT }, label.length > 20 ? (label.slice(0, 18) + '\u2026') : label)
+                return h('div', {
+                  key: 'bns-' + ns.name,
+                  onMouseEnter: nh.onMouseEnter, onMouseMove: nh.onMouseMove, onMouseLeave: nh.onMouseLeave, onClick: nh.onClick,
+                  style: {
+                    padding: '5px 7px',
+                    background: isFlag ? st.bg : t.surface,
+                    border: '1px solid ' + st.border,
+                    borderRadius: st.radius,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    cursor: 'pointer',
+                    minWidth: 0
+                  }
+                },
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
+                    h('span', { style: { fontSize: '11px', fontWeight: 600, color: it.severity === 'danger' ? t.danger : (isFlag ? t.inkStrong : t.ink), fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, ns.name),
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: it.runningCnt < ns.pods.length ? t.caution : t.faint, flexShrink: 0 } }, it.runningCnt + '/' + ns.pods.length)
+                  ),
+                  h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '3px' } },
+                    miniTag(ns.netPolCount + ' NP', it.noNp ? 'danger' : 'nominal'),
+                    miniTag(ns.psa === 'unset' ? 'no PSA' : ns.psa, it.priv ? 'caution' : 'nominal'),
+                    ns.hostNetCount > 0 ? miniTag(ns.hostNetCount + ' hostNet', 'danger') : null,
+                    m.hasLimData && ns.noLimitCount > 0 ? miniTag(ns.noLimitCount + ' no-lim', 'caution') : null,
+                    m.hasSaData && ns.elevatedSaCount > 0 ? miniTag(ns.elevatedSaCount + ' SA', 'nominal') : null
+                  )
                 );
-              })
+              }))
             )
           )
         );
@@ -5619,11 +5680,9 @@ data:
         } else if (mode === 'security') {
           content = renderSecurityPanel(series, props.width, props.height, hoverApi, light);
         } else if (mode === 'net-topology') {
-          content = renderNetTopologyPanel(series, props.width, props.height, hoverApi, light);
+          content = renderNetTopologyPanel(series, props.width, props.height, hoverApi, tooltip, options, light);
         } else if (mode === 'net-boundary') {
           content = renderNetBoundaryPanel(series, props.width, props.height, hoverApi, light);
-        } else if (mode === 'net-flows') {
-          content = renderNetFlowsPanel(series, props.width, props.height, hoverApi, light);
         } else if (mode === 'health-weight') {
           content = renderHealthWeightPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'health-workouts') {
@@ -5679,9 +5738,8 @@ data:
                 { value: 'fleet', label: 'Cluster Fleet' },
                 { value: 'events', label: 'Events Feed' },
                 { value: 'security', label: 'Security' },
-                { value: 'net-topology', label: 'Network: Topology Map' },
+                { value: 'net-topology', label: 'Network: Topology Mesh' },
                 { value: 'net-boundary', label: 'Network: Trust Boundaries' },
-                { value: 'net-flows', label: 'Network: Service Flows' },
                 { value: 'health-weight', label: 'Health: Weight & BMI' },
                 { value: 'health-workouts', label: 'Health: Workouts' },
                 { value: 'health-sleep', label: 'Health: Sleep' },
