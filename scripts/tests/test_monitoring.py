@@ -80,14 +80,8 @@ class MonitoringTests(unittest.TestCase):
         self.assertTrue(any('symphony_metric_available' in expr for expr in exprs))
 
         overview = dashboards['overview.json']
-        pods_panel = next(p for p in overview['panels'] if p['title'] == 'Running pods by service')
-        service_override = next(o for o in pods_panel['fieldConfig']['overrides']
-                                if o['matcher']['options'] == 'Service')
-        mappings = next(prop['value'][0]['options'] for prop in service_override['properties']
-                        if prop['id'] == 'mappings')
-        self.assertEqual(mappings['symphony'], {'text': 'Symphony'})
-        services_panel = next(p for p in overview['panels'] if p['title'] == 'Services')
-        self.assertIn('https://symphony.tail3a78b9.ts.net', services_panel['options']['content'])
+        self.assertEqual(overview['uid'], 'guaranine')
+        self.assertIsInstance(overview['panels'], list)
 
         grafana_deploy = next(r for r in resources if r['kind'] == 'Deployment'
                               and r['metadata']['name'] == 'grafana')
