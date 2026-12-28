@@ -796,7 +796,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste treemap of hosts with nested pod honeycombs",
-        "version": "0.1.0"
+        "version": "0.2.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -2103,7 +2103,8 @@ spec:
             - {name: config, mountPath: /etc/grafana/dashboards/overview.json, subPath: overview.json, readOnly: true}
             - {name: config, mountPath: /etc/grafana/dashboards/ovh.json, subPath: ovh.json, readOnly: true}
             - {name: config, mountPath: /etc/grafana/dashboards/symphony.json, subPath: symphony.json, readOnly: true}
-            - {name: plugin-cluster-cards, mountPath: /var/lib/grafana/plugins/guaranine-cluster-cards, readOnly: true}
+            - {name: plugin-cluster-cards, mountPath: /var/lib/grafana/plugins/guaranine-cluster-cards/plugin.json, subPath: plugin.json, readOnly: true}
+            - {name: plugin-cluster-cards, mountPath: /var/lib/grafana/plugins/guaranine-cluster-cards/module.js, subPath: module.js, readOnly: true}
             - {name: secrets, mountPath: /etc/grafana/secrets, readOnly: true}
       volumes:
         - name: data

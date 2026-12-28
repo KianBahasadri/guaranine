@@ -112,7 +112,15 @@ class MonitoringTests(unittest.TestCase):
         ))
         self.assertTrue(any(
             m.get('name') == 'plugin-cluster-cards'
-            and m.get('mountPath') == '/var/lib/grafana/plugins/guaranine-cluster-cards'
+            and m.get('subPath') == 'plugin.json'
+            and m.get('mountPath') == '/var/lib/grafana/plugins/guaranine-cluster-cards/plugin.json'
+            and m.get('readOnly') is True
+            for m in mounts
+        ))
+        self.assertTrue(any(
+            m.get('name') == 'plugin-cluster-cards'
+            and m.get('subPath') == 'module.js'
+            and m.get('mountPath') == '/var/lib/grafana/plugins/guaranine-cluster-cards/module.js'
             and m.get('readOnly') is True
             for m in mounts
         ))
