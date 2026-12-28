@@ -356,6 +356,7 @@ data:
     preinstall_disabled = true
     plugin_admin_enabled = false
     public_key_retrieval_disabled = true
+    allow_loading_unsigned_plugins = guaranine-cluster-cards
     [metrics]
     enabled = false
     [dashboards]
@@ -389,7 +390,24 @@ data:
       "tags": ["guaranine", "kubernetes"], "timezone": "browser", "refresh": "30s",
       "time": {"from": "now-1h", "to": "now"},
       "links": [{"title": "Dashboards", "type": "dashboards", "tags": ["guaranine"], "asDropdown": false, "keepTime": true}],
-      "panels": []
+      "panels": [
+        {
+          "id": 1, "type": "guaranine-cluster-cards", "title": "Cluster Fleet",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 16},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {"refId": "A", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})"},
+            {"refId": "B", "format": "table", "instant": true, "range": false, "expr": "100 * sum by(node) (rate(container_cpu_usage_seconds_total{id=\"/\"}[5m])) / on(node) max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})"},
+            {"refId": "C", "format": "table", "instant": true, "range": false, "expr": "100 * sum by(node) (container_memory_working_set_bytes{id=\"/\"}) / on(node) max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})"},
+            {"refId": "D", "format": "table", "instant": true, "range": false, "expr": "100 * sum by(node) (max by(node,device) (container_fs_usage_bytes{id=\"/\",device=~\"/dev/(sd|vd|nvme|mmcblk).*\"})) / on(node) sum by(node) (max by(node,device) (container_fs_limit_bytes{id=\"/\",device=~\"/dev/(sd|vd|nvme|mmcblk).*\"}))"},
+            {"refId": "E", "format": "table", "instant": true, "range": false, "expr": "max by(node,namespace,pod,phase) (kube_pod_info * on(namespace,pod,uid) group_left() (kube_pod_status_phase{phase=~\"Running|Pending|Failed|Unknown\"} == 1))"},
+            {"refId": "F", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (kube_pod_container_status_restarts_total)"},
+            {"refId": "G", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (container_memory_working_set_bytes{container!=\"\",container!=\"POD\",pod!=\"\"})"},
+            {"refId": "H", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\",pod!=\"\"}[5m]))"}
+          ],
+          "options": {"dimSystemPods": true}
+        }
+      ]
     }
   ovh.json: |
     {
@@ -768,6 +786,1179 @@ data:
     }
 ---
 apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-cluster-cards, namespace: monitoring}
+data:
+  plugin.json: |
+    {
+      "type": "panel",
+      "name": "Guaranine Cluster Fleet",
+      "id": "guaranine-cluster-cards",
+      "info": {
+        "description": "Zero-waste treemap of hosts with nested pod honeycombs",
+        "version": "0.1.0"
+      },
+      "dependencies": {
+        "grafanaVersion": ">=10.0.0",
+        "plugins": []
+      }
+    }
+  module.js: |
+    define(['react', '@grafana/data'], function (React, grafanaData) {
+      'use strict';
+
+      var h = React.createElement;
+      var SQRT3 = Math.sqrt(3);
+      var SYSTEM_POD_PREFIXES = ['battery-status', 'kairos-node-labeler'];
+      var UI_FONT = '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      var MONO_FONT = '"IBM Plex Mono", Consolas, monospace';
+
+      function getTokens(light) {
+        if (light) {
+          return {
+            canvas: '#ecefec',
+            surface: '#f7f8f5',
+            surfaceRaised: '#ffffff',
+            ink: '#172027',
+            inkStrong: '#0a0d0f',
+            muted: '#536168',
+            faint: '#778287',
+            line: '#c8d1d0',
+            lineStrong: '#9dacab',
+            actionPrimary: '#d5dcdb',
+            controlSelected: '#596970',
+            good: '#1d6846',
+            goodSoft: 'rgba(29, 104, 70, 0.12)',
+            caution: '#805600',
+            cautionSoft: 'rgba(128, 86, 0, 0.12)',
+            danger: '#9a332f',
+            dangerSoft: 'rgba(154, 51, 47, 0.12)',
+            shadowLarge: '0 16px 36px rgba(23, 32, 39, 0.12)'
+          };
+        }
+        return {
+          canvas: '#080b0d',
+          surface: '#11171b',
+          surfaceRaised: '#151d21',
+          ink: '#dbe3e6',
+          inkStrong: '#f3f6f5',
+          muted: '#849094',
+          faint: '#566166',
+          line: '#263137',
+          lineStrong: '#3a4a51',
+          actionPrimary: '#26343a',
+          controlSelected: '#66777e',
+          good: '#79c99e',
+          goodSoft: 'rgba(121, 201, 158, 0.14)',
+          caution: '#d6ad63',
+          cautionSoft: 'rgba(214, 173, 99, 0.14)',
+          danger: '#df7e78',
+          dangerSoft: 'rgba(223, 126, 120, 0.14)',
+          shadowLarge: '0 16px 40px rgba(0, 0, 0, 0.42)'
+        };
+      }
+
+      function isLightTheme() {
+        try {
+          var bg = window.getComputedStyle(document.body).backgroundColor || '';
+          var m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          if (m) {
+            var lum = 0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3]);
+            return lum > 140;
+          }
+        } catch (err) {}
+        return false;
+      }
+
+      function pctColor(val, light) {
+        var t = getTokens(light);
+        if (val === null || val === undefined || isNaN(val)) {
+          return t.faint;
+        }
+        if (val >= 85) {
+          return t.danger;
+        }
+        if (val >= 70) {
+          return t.caution;
+        }
+        return t.muted;
+      }
+
+      function isSystemPod(podName) {
+        for (var i = 0; i < SYSTEM_POD_PREFIXES.length; i++) {
+          if (podName && podName.indexOf(SYSTEM_POD_PREFIXES[i]) === 0) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function shortPodName(podName) {
+        if (!podName) {
+          return '';
+        }
+        var s = podName.replace(/-[a-f0-9]{8,10}-[a-z0-9]{5}$/, '');
+        if (s === podName) {
+          s = podName.replace(/-[a-z0-9]{5}$/, '');
+        }
+        return s;
+      }
+
+      function shortHostName(name) {
+        return name ? name.replace('guaranine-controlplane', 'controlplane') : '';
+      }
+
+      function clipLabel(text, maxLen) {
+        if (!text) {
+          return '';
+        }
+        return text.length <= maxLen ? text : (text.slice(0, maxLen - 1) + '\u2026');
+      }
+
+      function fmtBytes(bytes) {
+        if (bytes === null || bytes === undefined || isNaN(bytes) || bytes <= 0) {
+          return '';
+        }
+        if (bytes >= 1073741824) {
+          return (bytes / 1073741824).toFixed(1) + 'G';
+        }
+        if (bytes >= 1048576) {
+          return Math.round(bytes / 1048576) + 'M';
+        }
+        if (bytes >= 1024) {
+          return Math.round(bytes / 1024) + 'K';
+        }
+        return Math.round(bytes) + 'B';
+      }
+
+      function fmtCpu(cores) {
+        if (cores === null || cores === undefined || isNaN(cores)) {
+          return '\u2014';
+        }
+        if (cores <= 0) {
+          return '0m';
+        }
+        if (cores < 1) {
+          return (cores * 1000).toFixed(1) + 'm';
+        }
+        return cores.toFixed(2) + ' cores';
+      }
+
+      function fmtPct(val) {
+        return (val === null || val === undefined || isNaN(val)) ? '\u2014' : (Math.round(val) + '%');
+      }
+
+      function getFieldVal(field, idx) {
+        var vals = field.values;
+        if (!vals) {
+          return undefined;
+        }
+        return typeof vals.get === 'function' ? vals.get(idx) : vals[idx];
+      }
+
+      function lastNonNull(field) {
+        var len = field.values ? (field.values.length || 0) : 0;
+        for (var i = len - 1; i >= 0; i--) {
+          var v = getFieldVal(field, i);
+          if (v !== null && v !== undefined && !isNaN(v)) {
+            return Number(v);
+          }
+        }
+        return null;
+      }
+
+      function extractRows(series, refId) {
+        var rows = [];
+        for (var s = 0; s < series.length; s++) {
+          var frame = series[s];
+          if (frame.refId !== refId) {
+            continue;
+          }
+          var fields = frame.fields || [];
+          var hasValueCol = false;
+          var valueField = null;
+          var labelFields = [];
+          for (var f = 0; f < fields.length; f++) {
+            var fld = fields[f];
+            if (fld.type === 'time' || fld.name === 'Time') {
+              continue;
+            }
+            if (fld.type === 'number' && !fld.labels) {
+              valueField = fld;
+              hasValueCol = true;
+            } else if (fld.type === 'string') {
+              labelFields.push(fld);
+            }
+          }
+
+          if (hasValueCol && labelFields.length > 0 && frame.length > 0) {
+            for (var r = 0; r < frame.length; r++) {
+              var row = {};
+              for (var lf = 0; lf < labelFields.length; lf++) {
+                row[labelFields[lf].name] = getFieldVal(labelFields[lf], r);
+              }
+              var rawV = getFieldVal(valueField, r);
+              row._value = (rawV === null || rawV === undefined || isNaN(rawV)) ? null : Number(rawV);
+              rows.push(row);
+            }
+          } else {
+            for (var f2 = 0; f2 < fields.length; f2++) {
+              var nf = fields[f2];
+              if (nf.type !== 'number') {
+                continue;
+              }
+              var rec = {};
+              var lbls = nf.labels || {};
+              var keys = Object.keys(lbls);
+              for (var k = 0; k < keys.length; k++) {
+                rec[keys[k]] = lbls[keys[k]];
+              }
+              rec._value = lastNonNull(nf);
+              rows.push(rec);
+            }
+          }
+        }
+        return rows;
+      }
+
+      function buildClusterModel(series) {
+        var nodesMap = {};
+        function ensureNode(name) {
+          if (!name) {
+            return null;
+          }
+          if (!nodesMap[name]) {
+            nodesMap[name] = { name: name, ready: null, cpu: null, mem: null, disk: null, pods: [] };
+          }
+          return nodesMap[name];
+        }
+
+        var readyRows = extractRows(series, 'A');
+        for (var i = 0; i < readyRows.length; i++) {
+          var nr = ensureNode(readyRows[i].node);
+          if (nr && readyRows[i]._value !== null) {
+            nr.ready = readyRows[i]._value >= 1;
+          }
+        }
+
+        var cpuRows = extractRows(series, 'B');
+        for (var i2 = 0; i2 < cpuRows.length; i2++) {
+          var nc = ensureNode(cpuRows[i2].node);
+          if (nc) {
+            nc.cpu = cpuRows[i2]._value;
+          }
+        }
+
+        var memRows = extractRows(series, 'C');
+        for (var i3 = 0; i3 < memRows.length; i3++) {
+          var nm = ensureNode(memRows[i3].node);
+          if (nm) {
+            nm.mem = memRows[i3]._value;
+          }
+        }
+
+        var diskRows = extractRows(series, 'D');
+        for (var i4 = 0; i4 < diskRows.length; i4++) {
+          var nd = ensureNode(diskRows[i4].node);
+          if (nd) {
+            nd.disk = diskRows[i4]._value;
+          }
+        }
+
+        var restartsMap = {};
+        var restartRows = extractRows(series, 'F');
+        for (var i5 = 0; i5 < restartRows.length; i5++) {
+          restartsMap[(restartRows[i5].namespace || '') + '/' + (restartRows[i5].pod || '')] = restartRows[i5]._value || 0;
+        }
+
+        var podMemMap = {};
+        var podMemRows = extractRows(series, 'G');
+        for (var i6 = 0; i6 < podMemRows.length; i6++) {
+          podMemMap[(podMemRows[i6].namespace || '') + '/' + (podMemRows[i6].pod || '')] = podMemRows[i6]._value || 0;
+        }
+
+        var podCpuMap = {};
+        var podCpuRows = extractRows(series, 'H');
+        for (var i6b = 0; i6b < podCpuRows.length; i6b++) {
+          podCpuMap[(podCpuRows[i6b].namespace || '') + '/' + (podCpuRows[i6b].pod || '')] = podCpuRows[i6b]._value;
+        }
+
+        var podSeen = {};
+        var podRows = extractRows(series, 'E');
+        for (var i7 = 0; i7 < podRows.length; i7++) {
+          var pr = podRows[i7];
+          var host = ensureNode(pr.node);
+          if (!host || !pr.pod) {
+            continue;
+          }
+          var pk = (pr.namespace || '') + '/' + pr.pod;
+          if (podSeen[pk]) {
+            continue;
+          }
+          podSeen[pk] = true;
+          var rawCpu = podCpuMap[pk];
+          host.pods.push({
+            namespace: pr.namespace || 'default',
+            name: pr.pod,
+            shortName: shortPodName(pr.pod),
+            phase: pr.phase || 'Running',
+            restarts: restartsMap[pk] || 0,
+            memBytes: podMemMap[pk] || 0,
+            cpuCores: (rawCpu === undefined || rawCpu === null || isNaN(rawCpu)) ? null : Number(rawCpu),
+            system: isSystemPod(pr.pod)
+          });
+        }
+
+        var nodes = Object.keys(nodesMap).map(function (k) {
+          var n = nodesMap[k];
+          n.pods.sort(function (a, b) {
+            if (a.system !== b.system) {
+              return a.system ? 1 : -1;
+            }
+            if (a.namespace !== b.namespace) {
+              return a.namespace < b.namespace ? -1 : 1;
+            }
+            return a.shortName < b.shortName ? -1 : (a.shortName > b.shortName ? 1 : 0);
+          });
+          return n;
+        });
+
+        nodes.sort(function (a, b) {
+          var aCtrl = a.name.indexOf('controlplane') >= 0;
+          var bCtrl = b.name.indexOf('controlplane') >= 0;
+          if (aCtrl !== bCtrl) {
+            return aCtrl ? -1 : 1;
+          }
+          var aOff = a.ready === false;
+          var bOff = b.ready === false;
+          if (aOff !== bOff) {
+            return aOff ? 1 : -1;
+          }
+          return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+        });
+
+        return nodes;
+      }
+
+      function hostTheme(node, light) {
+        var t = getTokens(light);
+        var offline = node.ready === false;
+        var criticalLoad = (node.cpu !== null && node.cpu >= 85) ||
+          (node.mem !== null && node.mem >= 85) ||
+          (node.disk !== null && node.disk >= 85);
+        var elevatedLoad = (node.cpu !== null && node.cpu >= 70) ||
+          (node.mem !== null && node.mem >= 70) ||
+          (node.disk !== null && node.disk >= 70);
+
+        if (offline || criticalLoad) {
+          return {
+            severity: 'danger',
+            radius: '0px',
+            badgeRadius: '0px',
+            bg: t.dangerSoft,
+            border: t.danger,
+            badgeBg: t.dangerSoft,
+            badgeColor: t.danger,
+            titleColor: t.inkStrong,
+            label: offline ? 'OFFLINE' : 'CRITICAL',
+            offline: offline
+          };
+        }
+        if (node.ready === true && elevatedLoad) {
+          return {
+            severity: 'caution',
+            radius: '4px',
+            badgeRadius: '4px',
+            bg: t.cautionSoft,
+            border: t.caution,
+            badgeBg: t.cautionSoft,
+            badgeColor: t.caution,
+            titleColor: t.inkStrong,
+            label: 'ELEVATED',
+            offline: false
+          };
+        }
+        return {
+          severity: 'nominal',
+          radius: '6px',
+          badgeRadius: '9999px',
+          bg: t.surface,
+          border: t.line,
+          badgeBg: t.surfaceRaised,
+          badgeColor: t.muted,
+          titleColor: t.inkStrong,
+          label: node.ready === true ? null : '?',
+          offline: false
+        };
+      }
+
+      function podTheme(pod, dimSystem, hostOffline, light) {
+        var t = getTokens(light);
+        var memText = fmtBytes(pod.memBytes);
+
+        if (hostOffline || pod.phase === 'Failed' || pod.phase === 'Unknown') {
+          return {
+            severity: 'danger',
+            cornerRatio: 0,
+            fill: t.dangerSoft,
+            stroke: t.danger,
+            strokeWidth: 1.5,
+            text: t.danger,
+            subText: t.danger,
+            sub: pod.restarts > 0 ? ('\u21bb' + pod.restarts) : 'DOWN',
+            opacity: 1
+          };
+        }
+        if (pod.phase === 'Pending' || pod.restarts > 0) {
+          return {
+            severity: 'caution',
+            cornerRatio: 0.05,
+            fill: t.cautionSoft,
+            stroke: t.caution,
+            strokeWidth: 1.5,
+            text: t.caution,
+            subText: t.caution,
+            sub: pod.restarts > 0 ? ('\u21bb' + pod.restarts + (memText ? ' ' + memText : '')) : 'PEND',
+            opacity: 1
+          };
+        }
+        if (dimSystem && pod.system) {
+          return {
+            severity: 'nominal',
+            cornerRatio: 0.12,
+            fill: 'transparent',
+            stroke: t.line,
+            strokeWidth: 1,
+            text: t.faint,
+            subText: t.faint,
+            sub: memText || 'sys',
+            opacity: 0.72
+          };
+        }
+        return {
+          severity: 'nominal',
+          cornerRatio: 0.12,
+          fill: t.surfaceRaised,
+          stroke: t.line,
+          strokeWidth: 1,
+          text: t.ink,
+          subText: t.muted,
+          sub: memText || 'ok',
+          opacity: 1
+        };
+      }
+
+      function roundedHexPath(cx, cy, r, cornerRadius) {
+        var verts = [];
+        for (var i = 0; i < 6; i++) {
+          var angle = (Math.PI / 180) * (60 * i - 30);
+          verts.push({ x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) });
+        }
+        if (!cornerRadius || cornerRadius <= 0.1 || r <= 0) {
+          var sharp = [];
+          for (var s = 0; s < 6; s++) {
+            sharp.push((s === 0 ? 'M' : 'L') + verts[s].x.toFixed(2) + ',' + verts[s].y.toFixed(2));
+          }
+          return sharp.join(' ') + ' Z';
+        }
+        var cr = Math.min(cornerRadius, r * 0.42);
+        var d = [];
+        for (var j = 0; j < 6; j++) {
+          var prev = verts[(j + 5) % 6];
+          var curr = verts[j];
+          var next = verts[(j + 1) % 6];
+          var pInX = curr.x + cr * ((prev.x - curr.x) / r);
+          var pInY = curr.y + cr * ((prev.y - curr.y) / r);
+          var pOutX = curr.x + cr * ((next.x - curr.x) / r);
+          var pOutY = curr.y + cr * ((next.y - curr.y) / r);
+          d.push((j === 0 ? 'M' : 'L') + pInX.toFixed(2) + ',' + pInY.toFixed(2));
+          d.push('Q' + curr.x.toFixed(2) + ',' + curr.y.toFixed(2) + ' ' + pOutX.toFixed(2) + ',' + pOutY.toFixed(2));
+        }
+        return d.join(' ') + ' Z';
+      }
+
+      function hexGridMetrics(count, cols, r, gap) {
+        var rows = Math.ceil(count / cols);
+        var hexW = SQRT3 * r;
+        var stepX = hexW + gap;
+        var stepY = 1.5 * r + gap * 0.866;
+        var maxRight = 0;
+        for (var rowIdx = 0; rowIdx < rows; rowIdx++) {
+          var nInRow = Math.min(cols, count - rowIdx * cols);
+          var offset = (rowIdx % 2 === 1 && rows > 1) ? stepX * 0.5 : 0;
+          var right = offset + (nInRow - 1) * stepX + hexW;
+          if (right > maxRight) {
+            maxRight = right;
+          }
+        }
+        return {
+          rows: rows,
+          stepX: stepX,
+          stepY: stepY,
+          totalW: maxRight,
+          totalH: (rows - 1) * stepY + 2 * r
+        };
+      }
+
+      function bestHexLayout(count, availW, availH, minGap, gapRatio, maxColsLimit) {
+        if (count <= 0 || availW <= 4 || availH <= 4) {
+          return { cols: 1, rows: 1, r: 0, gap: 0, stepX: 0, stepY: 0, startX: 0, startY: 0 };
+        }
+        var limit = Math.min(count, maxColsLimit || 14);
+        var best = null;
+
+        for (var cols = 1; cols <= limit; cols++) {
+          var rows = Math.ceil(count / cols);
+          var wCoeff = 0;
+          var wGapCoeff = 0;
+          for (var rowIdx = 0; rowIdx < rows; rowIdx++) {
+            var nInRow = Math.min(cols, count - rowIdx * cols);
+            var stagger = (rowIdx % 2 === 1 && rows > 1) ? 0.5 : 0;
+            var rc = (stagger + nInRow) * SQRT3;
+            var gc = stagger + Math.max(0, nInRow - 1);
+            if (rc > wCoeff) {
+              wCoeff = rc;
+              wGapCoeff = gc;
+            }
+          }
+          var hCoeff = (rows - 1) * 1.5 + 2;
+          var hGapCoeff = (rows - 1) * 0.866;
+
+          var rEst = Math.min(
+            availW / (wCoeff + wGapCoeff * gapRatio),
+            availH / (hCoeff + hGapCoeff * gapRatio)
+          );
+          if (rEst <= 0) {
+            continue;
+          }
+          var gap = Math.max(minGap, rEst * gapRatio);
+          var r = Math.min(
+            (availW - wGapCoeff * gap) / wCoeff,
+            (availH - hGapCoeff * gap) / hCoeff
+          );
+          if (r <= 0) {
+            continue;
+          }
+
+          if (!best || r > best.r) {
+            var m = hexGridMetrics(count, cols, r, gap);
+            best = {
+              cols: cols,
+              rows: m.rows,
+              r: r,
+              gap: gap,
+              stepX: m.stepX,
+              stepY: m.stepY,
+              startX: (availW - m.totalW) / 2 + (SQRT3 * r) / 2,
+              startY: (availH - m.totalH) / 2 + r
+            };
+          }
+        }
+
+        return best || { cols: 1, rows: 1, r: 0, gap: 0, stepX: 0, stepY: 0, startX: 0, startY: 0 };
+      }
+
+      function worstAspect(row, sideLen) {
+        if (!row.length || sideLen <= 0) {
+          return Infinity;
+        }
+        var sum = 0;
+        var maxA = 0;
+        var minA = Infinity;
+        for (var i = 0; i < row.length; i++) {
+          var a = row[i].area;
+          sum += a;
+          if (a > maxA) {
+            maxA = a;
+          }
+          if (a < minA) {
+            minA = a;
+          }
+        }
+        if (sum <= 0 || minA <= 0) {
+          return Infinity;
+        }
+        var s2 = sideLen * sideLen;
+        var sum2 = sum * sum;
+        return Math.max((s2 * maxA) / sum2, sum2 / (s2 * minA));
+      }
+
+      function squarify(weightedItems, x, y, w, h) {
+        if (!weightedItems.length || w <= 0 || h <= 0) {
+          return [];
+        }
+        var totalVal = 0;
+        for (var i = 0; i < weightedItems.length; i++) {
+          totalVal += weightedItems[i].value;
+        }
+        if (totalVal <= 0) {
+          return [];
+        }
+        var totalArea = w * h;
+        var items = weightedItems.slice().sort(function (a, b) {
+          return b.value - a.value;
+        }).map(function (it) {
+          return { node: it.node, area: (it.value / totalVal) * totalArea };
+        });
+
+        var rects = [];
+        var rx = x;
+        var ry = y;
+        var rw = w;
+        var rh = h;
+        var row = [];
+        var idx = 0;
+
+        function layoutRow(rItems) {
+          var rowSum = 0;
+          for (var k = 0; k < rItems.length; k++) {
+            rowSum += rItems[k].area;
+          }
+          if (rw >= rh) {
+            var colW = rh > 0 ? rowSum / rh : 0;
+            var cy = ry;
+            for (var k1 = 0; k1 < rItems.length; k1++) {
+              var itemH = colW > 0 ? rItems[k1].area / colW : 0;
+              rects.push({ node: rItems[k1].node, x: rx, y: cy, w: colW, h: itemH });
+              cy += itemH;
+            }
+            rx += colW;
+            rw -= colW;
+          } else {
+            var rowH = rw > 0 ? rowSum / rw : 0;
+            var cx = rx;
+            for (var k2 = 0; k2 < rItems.length; k2++) {
+              var itemW = rowH > 0 ? rItems[k2].area / rowH : 0;
+              rects.push({ node: rItems[k2].node, x: cx, y: ry, w: itemW, h: rowH });
+              cx += itemW;
+            }
+            ry += rowH;
+            rh -= rowH;
+          }
+        }
+
+        while (idx < items.length) {
+          var sideLen = Math.min(rw, rh);
+          var candidate = row.concat([items[idx]]);
+          if (!row.length || worstAspect(candidate, sideLen) <= worstAspect(row, sideLen)) {
+            row = candidate;
+            idx++;
+          } else {
+            layoutRow(row);
+            row = [];
+          }
+        }
+        if (row.length) {
+          layoutRow(row);
+        }
+        return rects;
+      }
+
+      function renderMetricBar(label, val, light) {
+        var t = getTokens(light);
+        var isDanger = val !== null && val !== undefined && !isNaN(val) && val >= 85;
+        var isCaution = val !== null && val !== undefined && !isNaN(val) && val >= 70 && !isDanger;
+        var fillColor = isDanger ? t.danger : (isCaution ? t.caution : t.controlSelected);
+        var barRadius = isDanger ? '0px' : (isCaution ? '2px' : '9999px');
+        var valColor = (val === null || val === undefined || isNaN(val))
+          ? t.faint
+          : (isDanger ? t.danger : (isCaution ? t.caution : t.ink));
+        var widthPct = (val === null || val === undefined || isNaN(val)) ? 0 : Math.max(0, Math.min(100, val));
+
+        return h('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '10.5px', lineHeight: 1.2 }
+        },
+          h('span', {
+            style: { width: '28px', color: t.muted, fontFamily: MONO_FONT, fontSize: '10px', fontWeight: 500, flexShrink: 0 }
+          }, label),
+          h('div', {
+            style: { flex: 1, height: '5px', background: t.line, borderRadius: barRadius, overflow: 'hidden' }
+          },
+            h('div', {
+              style: { width: widthPct + '%', height: '100%', background: fillColor, borderRadius: barRadius, transition: 'width 120ms ease' }
+            })
+          ),
+          h('span', {
+            style: {
+              width: '34px',
+              textAlign: 'right',
+              fontFamily: MONO_FONT,
+              fontVariantNumeric: 'tabular-nums',
+              fontWeight: (isDanger || isCaution) ? 600 : 500,
+              color: valColor,
+              flexShrink: 0
+            }
+          }, fmtPct(val))
+        );
+      }
+
+      function renderPodHexGroup(node, pod, idx, layout, pt, isHovered, hoverApi, light) {
+        var t = getTokens(light);
+        var row = Math.floor(idx / layout.cols);
+        var col = idx % layout.cols;
+        var offsetX = (row % 2 === 1 && layout.rows > 1) ? layout.stepX * 0.5 : 0;
+        var cx = layout.startX + col * layout.stepX + offsetX;
+        var cy = layout.startY + row * layout.stepY;
+        var r = layout.r;
+
+        var showTwoLines = r >= 22;
+        var showOneLine = r >= 12.5 && !showTwoLines;
+        var maxChars = Math.max(4, Math.floor((r * SQRT3 * 0.88) / (Math.max(6.5, r * 0.28) * 0.58)));
+        var nameFs = Math.max(6.5, Math.min(11, r * 0.28));
+        var subFs = Math.max(6, Math.min(9.5, r * 0.24));
+
+        var isNominal = pt.severity === 'nominal';
+        var fill = (isHovered && isNominal) ? t.actionPrimary : pt.fill;
+        var stroke = isHovered ? (isNominal ? t.lineStrong : pt.stroke) : pt.stroke;
+        var strokeWidth = isHovered ? (isNominal ? 1.75 : 2.25) : pt.strokeWidth;
+        var nameFill = (isHovered && isNominal) ? t.inkStrong : pt.text;
+        var subFill = (isHovered && isNominal) ? t.ink : (pt.subText || pt.text);
+
+        var children = [
+          h('path', {
+            d: roundedHexPath(cx, cy, r, r * (pt.cornerRatio || 0)),
+            fill: fill,
+            stroke: stroke,
+            strokeWidth: strokeWidth,
+            strokeLinejoin: pt.severity === 'danger' ? 'miter' : 'round',
+            style: { transition: 'fill 100ms ease, stroke 100ms ease' }
+          })
+        ];
+
+        if (showTwoLines) {
+          children.push(h('text', {
+            x: cx,
+            y: cy - r * 0.14,
+            textAnchor: 'middle',
+            dominantBaseline: 'middle',
+            fill: nameFill,
+            fontSize: nameFs.toFixed(1) + 'px',
+            fontWeight: '600',
+            fontFamily: UI_FONT,
+            style: { pointerEvents: 'none' }
+          }, clipLabel(pod.shortName, maxChars)));
+          children.push(h('text', {
+            x: cx,
+            y: cy + r * 0.28,
+            textAnchor: 'middle',
+            dominantBaseline: 'middle',
+            fill: subFill,
+            fontSize: subFs.toFixed(1) + 'px',
+            fontFamily: MONO_FONT,
+            style: { pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' }
+          }, clipLabel(pt.sub, maxChars)));
+        } else if (showOneLine) {
+          children.push(h('text', {
+            x: cx,
+            y: cy + 0.5,
+            textAnchor: 'middle',
+            dominantBaseline: 'middle',
+            fill: nameFill,
+            fontSize: Math.max(6, Math.min(8.5, r * 0.42)).toFixed(1) + 'px',
+            fontWeight: '600',
+            fontFamily: UI_FONT,
+            style: { pointerEvents: 'none' }
+          }, clipLabel(pod.shortName, Math.max(3, Math.floor(r * 0.34)))));
+        }
+
+        var handlers = hoverApi.pod(node, pod);
+        return h('g', {
+          key: pod.namespace + '/' + pod.name,
+          style: { opacity: isHovered ? 1 : pt.opacity, cursor: 'pointer' },
+          onMouseEnter: handlers.onMouseEnter,
+          onMouseMove: handlers.onMouseMove,
+          onMouseLeave: handlers.onMouseLeave
+        }, children);
+      }
+
+      function renderClusterTreemap(nodes, dimSystem, width, height, hoverApi, hovered, light) {
+        var t = getTokens(light);
+        var weighted = nodes.map(function (node) {
+          return { node: node, value: Math.max(2.5, node.pods.length + 1) };
+        });
+        var rects = squarify(weighted, 0, 0, width, height);
+        var gutter = 4;
+        var headerH = 30;
+
+        return h('div', {
+          style: { position: 'relative', width: width + 'px', height: height + 'px', overflow: 'hidden' }
+        }, rects.map(function (rect) {
+          var node = rect.node;
+          var theme = hostTheme(node, light);
+          var tileW = Math.max(0, rect.w - gutter);
+          var tileH = Math.max(0, rect.h - gutter);
+          var innerW = Math.max(0, tileW - 8);
+          var innerH = Math.max(0, tileH - headerH - 8);
+          var layout = bestHexLayout(node.pods.length, innerW, innerH, 2, 0.1, 14);
+          var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
+          var nh = hoverApi.node(node);
+          var showMetrics = tileW >= 220;
+          var showDisk = tileW >= 285;
+
+          function metricSpan(label, val, addGap) {
+            var breached = val !== null && val !== undefined && !isNaN(val) && val >= 70;
+            return h('span', { style: addGap ? { marginLeft: '6px' } : undefined },
+              h('span', { style: { color: t.faint } }, label + ' '),
+              h('span', { style: { color: pctColor(val, light), fontWeight: breached ? 600 : 400 } }, fmtPct(val))
+            );
+          }
+
+          return h('div', {
+            key: node.name,
+            onMouseEnter: nh.onMouseEnter,
+            onMouseMove: nh.onMouseMove,
+            onMouseLeave: nh.onMouseLeave,
+            style: {
+              position: 'absolute',
+              left: (rect.x + gutter * 0.5) + 'px',
+              top: (rect.y + gutter * 0.5) + 'px',
+              width: tileW + 'px',
+              height: tileH + 'px',
+              boxSizing: 'border-box',
+              background: theme.bg,
+              border: '1px solid ' + ((nodeHovered && theme.severity === 'nominal') ? t.lineStrong : theme.border),
+              borderRadius: theme.radius,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              transition: 'border-color 100ms ease'
+            }
+          },
+            h('div', {
+              style: {
+                height: headerH + 'px',
+                flexShrink: 0,
+                padding: '4px 10px 0 10px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                borderBottom: 'none'
+              }
+            },
+              h('span', {
+                style: {
+                  fontSize: tileW < 180 ? '13px' : '14.5px',
+                  fontWeight: 700,
+                  letterSpacing: '-0.01em',
+                  fontFamily: UI_FONT,
+                  color: theme.titleColor,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  minWidth: 0
+                }
+              }, tileW < 150 ? shortHostName(node.name).replace('controlplane', 'ctrl') : shortHostName(node.name)),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 } },
+                showMetrics ? h('span', {
+                  style: { fontFamily: MONO_FONT, fontSize: '10.5px', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
+                },
+                  metricSpan('C', node.cpu, false),
+                  metricSpan('R', node.mem, true),
+                  showDisk ? metricSpan('D', node.disk, true) : null
+                ) : null,
+                theme.label ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+                  h('span', {
+                    style: {
+                      fontSize: '10px',
+                      fontWeight: 500,
+                      lineHeight: 1.2,
+                      color: theme.badgeColor,
+                      background: theme.badgeBg,
+                      border: '1px solid transparent',
+                      borderRadius: theme.badgeRadius,
+                      padding: '2px 6px',
+                      fontFamily: UI_FONT
+                    }
+                  }, theme.label),
+                  h('span', {
+                    style: { fontSize: '10px', fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', color: t.muted }
+                  }, String(node.pods.length))
+                ) : h('span', {
+                  style: {
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    fontSize: '10px',
+                    fontWeight: 500,
+                    lineHeight: 1.2,
+                    fontFamily: MONO_FONT,
+                    fontVariantNumeric: 'tabular-nums',
+                    color: t.muted,
+                    background: t.surfaceRaised,
+                    border: '1px solid transparent',
+                    borderRadius: '9999px',
+                    padding: '2px 6px'
+                  }
+                }, String(node.pods.length))
+              )
+            ),
+            h('div', {
+              style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', overflow: 'hidden' }
+            }, node.pods.length > 0 && innerW > 8 && innerH > 8
+              ? h('svg', {
+                  width: innerW,
+                  height: innerH,
+                  viewBox: '0 0 ' + innerW + ' ' + innerH,
+                  style: { display: 'block' }
+                }, node.pods.map(function (pod, idx) {
+                  var pt = podTheme(pod, dimSystem, theme.offline, light);
+                  var isPodHovered = hovered && hovered.kind === 'pod' &&
+                    hovered.node.name === node.name && hovered.pod &&
+                    hovered.pod.namespace === pod.namespace && hovered.pod.name === pod.name;
+                  return renderPodHexGroup(node, pod, idx, layout, pt, isPodHovered, hoverApi, light);
+                }))
+              : h('span', { style: { fontSize: '10.5px', color: t.muted, fontStyle: 'italic' } }, theme.offline ? 'Offline' : 'No pods'))
+          );
+        }));
+      }
+
+      function renderTooltipRow(label, value, valueColor, bold, mono, labelColor) {
+        return h('div', {
+          style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', lineHeight: 1.5 }
+        },
+          h('span', { style: { color: labelColor, fontSize: '11px', fontFamily: UI_FONT, flexShrink: 0 } }, label),
+          typeof value === 'string'
+            ? h('span', {
+                style: {
+                  color: valueColor,
+                  fontWeight: bold ? 600 : 500,
+                  fontSize: '11px',
+                  fontFamily: mono ? MONO_FONT : UI_FONT,
+                  fontVariantNumeric: mono ? 'tabular-nums' : undefined,
+                  textAlign: 'right'
+                }
+              }, value)
+            : value
+        );
+      }
+
+      function renderStatusBadge(label, bg, color, radius) {
+        return h('span', {
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            fontSize: '11px',
+            fontWeight: 500,
+            lineHeight: 1.2,
+            padding: '2px 8px',
+            border: '1px solid transparent',
+            borderRadius: radius,
+            background: bg,
+            color: color,
+            fontFamily: UI_FONT,
+            flexShrink: 0
+          }
+        }, label);
+      }
+
+      function renderTooltip(tooltip, panelW, panelH, light) {
+        if (!tooltip) {
+          return null;
+        }
+        var t = getTokens(light);
+        var offset = 12;
+        var cardW = 280;
+        var estH = tooltip.kind === 'pod' ? 195 : 225;
+        var left = (tooltip.x + offset + cardW <= panelW - 6)
+          ? (tooltip.x + offset)
+          : (tooltip.x - cardW - offset);
+        left = Math.max(6, Math.min(Math.max(6, panelW - cardW - 6), left));
+        var top = (tooltip.y + offset + estH <= panelH - 6)
+          ? (tooltip.y + offset)
+          : (tooltip.y - estH - offset);
+        top = Math.max(6, Math.min(Math.max(6, panelH - estH - 6), top));
+
+        var node = tooltip.node;
+        var hostOffline = node.ready === false;
+        var cardStyle = {
+          position: 'absolute',
+          left: left + 'px',
+          top: top + 'px',
+          width: cardW + 'px',
+          boxSizing: 'border-box',
+          pointerEvents: 'none',
+          zIndex: 9999,
+          background: t.surfaceRaised,
+          border: '1px solid ' + t.lineStrong,
+          borderRadius: '4px',
+          boxShadow: t.shadowLarge,
+          padding: '12px',
+          color: t.ink,
+          fontSize: '12px',
+          fontFamily: UI_FONT
+        };
+
+        if (tooltip.kind === 'pod' && tooltip.pod) {
+          var pod = tooltip.pod;
+          var statusLabel = hostOffline ? ('Node Offline (' + pod.phase + ')') : pod.phase;
+          var statusBg = t.surface;
+          var statusColor = t.muted;
+          var statusRadius = '9999px';
+          if (hostOffline || pod.phase === 'Failed' || pod.phase === 'Unknown') {
+            statusBg = t.dangerSoft;
+            statusColor = t.danger;
+            statusRadius = '0px';
+          } else if (pod.phase === 'Pending' || pod.restarts > 0) {
+            statusBg = t.cautionSoft;
+            statusColor = t.caution;
+            statusRadius = '4px';
+          }
+
+          return h('div', { style: cardStyle },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' } },
+              h('span', {
+                style: { fontSize: '13px', fontWeight: 600, color: t.inkStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }
+              }, pod.shortName),
+              h('span', {
+                style: { fontFamily: MONO_FONT, fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: t.surface, color: t.muted, border: '1px solid transparent', flexShrink: 0 }
+              }, pod.namespace)
+            ),
+            h('div', {
+              style: { fontFamily: MONO_FONT, fontSize: '10.5px', color: t.muted, wordBreak: 'break-all', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid ' + t.line }
+            }, pod.namespace + '/' + pod.name),
+            h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+              renderTooltipRow('Status', renderStatusBadge(statusLabel, statusBg, statusColor, statusRadius), null, false, false, t.muted),
+              renderTooltipRow('Host', node.name, hostOffline ? t.danger : t.ink, hostOffline, true, t.muted),
+              renderTooltipRow('CPU', fmtCpu(pod.cpuCores), t.ink, false, true, t.muted),
+              renderTooltipRow('Memory', fmtBytes(pod.memBytes) || '\u2014', t.ink, false, true, t.muted),
+              renderTooltipRow('Restarts', String(pod.restarts), pod.restarts > 0 ? t.caution : t.muted, pod.restarts > 0, true, t.muted)
+            )
+          );
+        }
+
+        var theme = hostTheme(node, light);
+        var hostBadgeLabel = theme.label || 'READY';
+        var hostBadgeBg = theme.severity === 'danger' ? t.dangerSoft : (theme.severity === 'caution' ? t.cautionSoft : t.surface);
+        var hostBadgeColor = theme.severity === 'danger' ? t.danger : (theme.severity === 'caution' ? t.caution : t.muted);
+        var appCount = 0;
+        var sysCount = 0;
+        var totalRestarts = 0;
+        var totalMem = 0;
+        var totalCpu = 0;
+        var hasCpu = false;
+        for (var i = 0; i < node.pods.length; i++) {
+          var p = node.pods[i];
+          if (p.system) {
+            sysCount++;
+          } else {
+            appCount++;
+          }
+          totalRestarts += p.restarts || 0;
+          totalMem += p.memBytes || 0;
+          if (p.cpuCores !== null && p.cpuCores !== undefined && !isNaN(p.cpuCores)) {
+            totalCpu += p.cpuCores;
+            hasCpu = true;
+          }
+        }
+
+        return h('div', { style: cardStyle },
+          h('div', {
+            style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid ' + t.line }
+          },
+            h('span', {
+              style: { fontSize: '13px', fontWeight: 600, color: t.inkStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }
+            }, node.name),
+            renderStatusBadge(hostBadgeLabel, hostBadgeBg, hostBadgeColor, theme.badgeRadius)
+          ),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid ' + t.line } },
+            renderMetricBar('CPU', node.cpu, light),
+            renderMetricBar('RAM', node.mem, light),
+            renderMetricBar('DSK', node.disk, light)
+          ),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
+            renderTooltipRow('Pods', appCount + ' app \u00b7 ' + sysCount + ' sys (' + node.pods.length + ')', t.ink, false, true, t.muted),
+            renderTooltipRow('Pod CPU', hasCpu ? fmtCpu(totalCpu) : '\u2014', t.ink, false, true, t.muted),
+            renderTooltipRow('Pod RAM', totalMem > 0 ? fmtBytes(totalMem) : '\u2014', t.ink, false, true, t.muted),
+            renderTooltipRow('Restarts', String(totalRestarts), totalRestarts > 0 ? t.caution : t.muted, totalRestarts > 0, true, t.muted)
+          )
+        );
+      }
+
+      function ClusterCardsPanel(props) {
+        var rootRef = React.useRef(null);
+        var tooltipState = React.useState(null);
+        var tooltip = tooltipState[0];
+        var setTooltip = tooltipState[1];
+        var light = isLightTheme();
+        var options = props.options || {};
+        var dimSystem = options.dimSystemPods !== false;
+        var series = (props.data && props.data.series) ? props.data.series : [];
+        var nodes = buildClusterModel(series);
+
+        function relPos(e) {
+          var el = rootRef.current;
+          if (!el) {
+            return { x: 0, y: 0 };
+          }
+          var rect = el.getBoundingClientRect();
+          var sx = (props.width > 0 && rect.width > 0) ? (rect.width / props.width) : 1;
+          var sy = (props.height > 0 && rect.height > 0) ? (rect.height / props.height) : 1;
+          return { x: (e.clientX - rect.left) / sx, y: (e.clientY - rect.top) / sy };
+        }
+
+        var hoverApi = {
+          pod: function (node, pod) {
+            return {
+              onMouseEnter: function (e) {
+                e.stopPropagation();
+                var pt = relPos(e);
+                setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y });
+              },
+              onMouseMove: function (e) {
+                e.stopPropagation();
+                var pt = relPos(e);
+                setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y });
+              },
+              onMouseLeave: function () { setTooltip(null); }
+            };
+          },
+          node: function (node) {
+            return {
+              onMouseEnter: function (e) {
+                var pt = relPos(e);
+                setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y });
+              },
+              onMouseMove: function (e) {
+                var pt = relPos(e);
+                setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y });
+              },
+              onMouseLeave: function () { setTooltip(null); }
+            };
+          }
+        };
+
+        if (!nodes.length) {
+          var t = getTokens(light);
+          return h('div', {
+            style: { width: props.width, height: props.height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '13px', fontFamily: UI_FONT }
+          }, 'No node metrics returned yet.');
+        }
+
+        return h('div', {
+          ref: rootRef,
+          onMouseLeave: function () { setTooltip(null); },
+          style: { position: 'relative', width: props.width, height: props.height, fontFamily: UI_FONT }
+        },
+          h('div', {
+            style: { width: props.width, height: props.height, overflow: 'hidden', boxSizing: 'border-box' }
+          }, renderClusterTreemap(nodes, dimSystem, props.width, props.height, hoverApi, tooltip, light)),
+          renderTooltip(tooltip, props.width, props.height, light)
+        );
+      }
+
+      var plugin = new grafanaData.PanelPlugin(ClusterCardsPanel);
+      plugin.setPanelOptions(function (builder) {
+        return builder.addBooleanSwitch({
+          path: 'dimSystemPods',
+          name: 'Dim system/daemon pods',
+          defaultValue: true
+        });
+      });
+
+      return { plugin: plugin };
+    });
+---
+apiVersion: v1
 kind: Service
 metadata: {name: grafana, namespace: monitoring}
 spec:
@@ -912,6 +2103,7 @@ spec:
             - {name: config, mountPath: /etc/grafana/dashboards/overview.json, subPath: overview.json, readOnly: true}
             - {name: config, mountPath: /etc/grafana/dashboards/ovh.json, subPath: ovh.json, readOnly: true}
             - {name: config, mountPath: /etc/grafana/dashboards/symphony.json, subPath: symphony.json, readOnly: true}
+            - {name: plugin-cluster-cards, mountPath: /var/lib/grafana/plugins/guaranine-cluster-cards, readOnly: true}
             - {name: secrets, mountPath: /etc/grafana/secrets, readOnly: true}
       volumes:
         - name: data
@@ -920,6 +2112,8 @@ spec:
           emptyDir: {sizeLimit: 64Mi}
         - name: config
           configMap: {name: grafana}
+        - name: plugin-cluster-cards
+          configMap: {name: grafana-cluster-cards}
         - name: secrets
           secret: {secretName: grafana, defaultMode: 0440}
 ---

@@ -81,7 +81,26 @@ class MonitoringTests(unittest.TestCase):
 
         overview = dashboards['overview.json']
         self.assertEqual(overview['uid'], 'guaranine')
-        self.assertIsInstance(overview['panels'], list)
+        self.assertEqual(len(overview['panels']), 1)
+        fleet_panel = overview['panels'][0]
+        self.assertEqual(fleet_panel['type'], 'guaranine-cluster-cards')
+        self.assertEqual(
+            [target['refId'] for target in fleet_panel['targets']],
+            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
+        )
+
+        settings = configparser.ConfigParser(interpolation=None)
+        settings.read_string(grafana_cm['data']['grafana.ini'])
+        self.assertEqual(
+            settings.get('plugins', 'allow_loading_unsigned_plugins'),
+            'guaranine-cluster-cards',
+        )
+
+        plugin_cm = next(r for r in resources if r['kind'] == 'ConfigMap'
+                         and r['metadata']['name'] == 'grafana-cluster-cards')
+        plugin_meta = json.loads(plugin_cm['data']['plugin.json'])
+        self.assertEqual(plugin_meta['id'], 'guaranine-cluster-cards')
+        self.assertTrue(plugin_cm['data']['module.js'].strip())
 
         grafana_deploy = next(r for r in resources if r['kind'] == 'Deployment'
                               and r['metadata']['name'] == 'grafana')
@@ -89,6 +108,12 @@ class MonitoringTests(unittest.TestCase):
         self.assertTrue(any(
             m.get('subPath') == 'symphony.json'
             and m.get('mountPath') == '/etc/grafana/dashboards/symphony.json'
+            for m in mounts
+        ))
+        self.assertTrue(any(
+            m.get('name') == 'plugin-cluster-cards'
+            and m.get('mountPath') == '/var/lib/grafana/plugins/guaranine-cluster-cards'
+            and m.get('readOnly') is True
             for m in mounts
         ))
 
