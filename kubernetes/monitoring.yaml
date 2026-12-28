@@ -391,7 +391,7 @@ data:
     {
       "uid": "guaranine", "title": "Guaranine", "schemaVersion": 39,
       "tags": ["guaranine", "kubernetes"], "timezone": "browser", "refresh": "30s",
-      "time": {"from": "now-1h", "to": "now"},
+      "time": {"from": "now-6h", "to": "now"},
       "links": [{"title": "Dashboards", "type": "dashboards", "tags": ["guaranine"], "asDropdown": false, "keepTime": true}],
       "panels": [
         {
@@ -412,9 +412,28 @@ data:
             {"refId": "K", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (kube_pod_container_resource_limits{resource=\"cpu\"})"},
             {"refId": "L", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (kube_pod_container_resource_limits{resource=\"memory\"})"},
             {"refId": "M", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_fs_reads_bytes_total{container!=\"\",container!=\"POD\",pod!=\"\"}[5m]) + rate(container_fs_writes_bytes_total{container!=\"\",container!=\"POD\",pod!=\"\"}[5m]))"},
-            {"refId": "N", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_network_receive_bytes_total{pod!=\"\"}[5m]) + rate(container_network_transmit_bytes_total{pod!=\"\"}[5m]))"}
+            {"refId": "N", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_network_receive_bytes_total{pod!=\"\"}[5m]) + rate(container_network_transmit_bytes_total{pod!=\"\"}[5m]))"},
+            {"refId": "O", "format": "table", "instant": true, "range": false, "expr": "sum by(node) (rate(container_fs_reads_bytes_total{id=\"/\"}[5m]) + rate(container_fs_writes_bytes_total{id=\"/\"}[5m]))"},
+            {"refId": "P", "format": "table", "instant": true, "range": false, "expr": "sum by(node) (rate(container_network_receive_bytes_total{id=\"/\",interface!=\"lo\",interface!=\"cni0\",interface!=\"flannel.1\"}[5m]) + rate(container_network_transmit_bytes_total{id=\"/\",interface!=\"lo\",interface!=\"cni0\",interface!=\"flannel.1\"}[5m]))"},
+            {"refId": "Q", "format": "table", "instant": true, "range": false, "expr": "100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{id=\"/\"}[5m]))"}
           ],
-          "options": {"dimSystemPods": true}
+          "options": {"mode": "fleet", "showHostIo": true, "dimSystemPods": true}
+        },
+        {
+          "id": 2, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
+          "gridPos": {"x": 0, "y": 7, "w": 4, "h": 7},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [
+            {"refId": "A", "expr": "max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})"},
+            {"refId": "B", "expr": "sum by(namespace,pod) (kube_pod_container_status_restarts_total)"},
+            {"refId": "C", "expr": "max by(namespace,pod,phase) (kube_pod_status_phase{phase=~\"Failed|Pending|Unknown\"})"},
+            {"refId": "D", "expr": "100 * sum by(node) (rate(container_cpu_usage_seconds_total{id=\"/\"}[5m])) / on(node) max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})"},
+            {"refId": "E", "expr": "100 * sum by(node) (container_memory_working_set_bytes{id=\"/\"}) / on(node) max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})"},
+            {"refId": "F", "expr": "100 * sum by(node) (max by(node,device) (container_fs_usage_bytes{id=\"/\",device=~\"/dev/(sd|vd|nvme|mmcblk).*\"})) / on(node) sum by(node) (max by(node,device) (container_fs_limit_bytes{id=\"/\",device=~\"/dev/(sd|vd|nvme|mmcblk).*\"}))"},
+            {"refId": "G", "expr": "100 * max by(node) (rate(container_pressure_io_waiting_seconds_total{id=\"/\"}[5m]))"},
+            {"refId": "H", "expr": "up{job=~\"grafana-pi|symphony|kube-state-metrics\"}"}
+          ],
+          "options": {"mode": "events"}
         }
       ]
     }

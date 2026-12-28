@@ -81,14 +81,24 @@ class MonitoringTests(unittest.TestCase):
 
         overview = dashboards['overview.json']
         self.assertEqual(overview['uid'], 'guaranine')
-        self.assertEqual(len(overview['panels']), 1)
+        self.assertEqual(len(overview['panels']), 2)
         fleet_panel = overview['panels'][0]
         self.assertEqual(fleet_panel['type'], 'guaranine-cluster-cards')
         self.assertEqual(fleet_panel['title'], '')
         self.assertIs(fleet_panel['transparent'], True)
+        self.assertIs(fleet_panel['options'].get('showHostIo'), True)
         self.assertEqual(
             [target['refId'] for target in fleet_panel['targets']],
-            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'],
+            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q'],
+        )
+        events_panel = overview['panels'][1]
+        self.assertEqual(events_panel['type'], 'guaranine-cluster-cards')
+        self.assertEqual(events_panel['title'], '')
+        self.assertIs(events_panel['transparent'], True)
+        self.assertEqual(events_panel['options'].get('mode'), 'events')
+        self.assertEqual(
+            [target['refId'] for target in events_panel['targets']],
+            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
         )
 
         settings = configparser.ConfigParser(interpolation=None)
