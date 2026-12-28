@@ -393,7 +393,7 @@ data:
       "panels": [
         {
           "id": 1, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
-          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 6},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {"refId": "A", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})"},
@@ -798,7 +798,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.4.0"
+        "version": "0.5.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -1355,50 +1355,77 @@ data:
         return rects;
       }
 
-      function renderCompactBar(letter, pct, light, offline) {
+      function renderHostBar(pct, light, offline) {
         var t = getTokens(light);
         var valid = !offline && pct !== null && pct !== undefined && !isNaN(pct);
         var isDanger = valid && pct >= 85;
         var isCaution = valid && pct >= 70 && !isDanger;
         var fillColor = isDanger ? t.danger : (isCaution ? t.caution : t.controlSelected);
-        var labelColor = (!valid) ? t.faint : (isDanger ? t.danger : (isCaution ? t.caution : t.muted));
         var radius = isDanger ? '0px' : (isCaution ? '2px' : '9999px');
         var showFill = valid && pct > 0;
 
         return h('div', {
-          style: { display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0, flex: 1 }
+          style: {
+            flex: 1,
+            height: '5px',
+            background: t.line,
+            borderRadius: radius,
+            overflow: 'hidden',
+            minWidth: '10px'
+          }
         },
-          h('span', {
+          showFill ? h('div', {
             style: {
-              fontFamily: MONO_FONT,
-              fontSize: '9px',
-              lineHeight: 1,
-              fontWeight: (isDanger || isCaution) ? 600 : 500,
-              color: labelColor,
-              flexShrink: 0
-            }
-          }, letter),
-          h('div', {
-            style: {
-              flex: 1,
-              height: '4px',
-              background: t.line,
+              width: Math.min(100, pct) + '%',
+              minWidth: '2px',
+              height: '100%',
+              background: fillColor,
               borderRadius: radius,
-              overflow: 'hidden',
-              minWidth: '10px'
+              transition: 'width 120ms ease'
             }
-          },
-            showFill ? h('div', {
-              style: {
-                width: Math.min(100, pct) + '%',
-                minWidth: '2px',
-                height: '100%',
-                background: fillColor,
-                borderRadius: radius,
-                transition: 'width 120ms ease'
-              }
-            }) : null
-          )
+          }) : null
+        );
+      }
+
+      function renderPodBgBar(pct, light, offline, hasBottomDivider) {
+        var t = getTokens(light);
+        var valid = !offline && pct !== null && pct !== undefined && !isNaN(pct);
+        var isDanger = valid && pct >= 85;
+        var isCaution = valid && pct >= 70 && !isDanger;
+        var fillColor;
+        var edgeColor;
+        if (isDanger) {
+          fillColor = light ? 'rgba(154, 51, 47, 0.22)' : 'rgba(223, 126, 120, 0.30)';
+          edgeColor = t.danger;
+        } else if (isCaution) {
+          fillColor = light ? 'rgba(128, 86, 0, 0.20)' : 'rgba(214, 173, 99, 0.28)';
+          edgeColor = t.caution;
+        } else {
+          fillColor = light ? 'rgba(89, 105, 112, 0.16)' : 'rgba(102, 119, 126, 0.28)';
+          edgeColor = light ? 'rgba(89, 105, 112, 0.35)' : 'rgba(132, 144, 148, 0.42)';
+        }
+        var showFill = valid && pct > 0;
+
+        return h('div', {
+          style: {
+            flex: 1,
+            width: '100%',
+            position: 'relative',
+            borderBottom: hasBottomDivider
+              ? ('1px solid ' + (light ? 'rgba(23, 32, 39, 0.06)' : 'rgba(219, 227, 230, 0.06)'))
+              : 'none'
+          }
+        },
+          showFill ? h('div', {
+            style: {
+              height: '100%',
+              width: Math.min(100, pct) + '%',
+              minWidth: '3px',
+              background: fillColor,
+              borderRight: pct < 99.5 ? ('1px solid ' + edgeColor) : 'none',
+              transition: 'width 120ms ease'
+            }
+          }) : null
         );
       }
 
@@ -1450,9 +1477,6 @@ data:
         var bg = (isHovered && isNominal) ? t.actionPrimary : pt.fill;
         var borderColor = isHovered ? (isNominal ? t.lineStrong : pt.border) : pt.border;
         var nameColor = (isHovered && isNominal) ? t.inkStrong : pt.text;
-
-        var showStackedBars = ph >= 42 && pw >= 56;
-        var showInlineBars = !showStackedBars && ph >= 30 && pw >= 68;
         var handlers = hoverApi.pod(node, pod);
 
         return h('div', {
@@ -1475,19 +1499,42 @@ data:
             opacity: isHovered ? 1 : pt.opacity,
             cursor: 'pointer',
             display: 'flex',
-            flexDirection: 'column',
-            justifyContent: (showStackedBars || showInlineBars) ? 'space-between' : 'center',
-            padding: '4px 6px',
+            alignItems: 'center',
+            padding: 0,
             overflow: 'hidden',
             transition: 'background-color 100ms ease, border-color 100ms ease'
           }
         },
           h('div', {
-            style: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', minWidth: 0 }
+            style: {
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              pointerEvents: 'none',
+              zIndex: 0
+            }
+          },
+            renderPodBgBar(pod.cpuPct, light, hostOffline, true),
+            renderPodBgBar(pod.memPct, light, hostOffline, false)
+          ),
+          h('div', {
+            style: {
+              position: 'relative',
+              zIndex: 1,
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '4px',
+              padding: '0 7px',
+              boxSizing: 'border-box',
+              minWidth: 0
+            }
           },
             h('span', {
               style: {
-                fontSize: '11px',
+                fontSize: '11.5px',
                 fontWeight: 600,
                 fontFamily: UI_FONT,
                 color: nameColor,
@@ -1501,25 +1548,14 @@ data:
             pt.tag ? h('span', {
               style: {
                 fontFamily: MONO_FONT,
-                fontSize: '9px',
+                fontSize: '9.5px',
                 lineHeight: 1,
                 fontWeight: pt.severity === 'caution' ? 600 : 500,
                 color: pt.text,
                 flexShrink: 0
               }
             }, pt.tag) : null
-          ),
-          showStackedBars ? h('div', {
-            style: { width: '100%', display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '3px' }
-          },
-            renderCompactBar('C', pod.cpuPct, light, hostOffline),
-            renderCompactBar('R', pod.memPct, light, hostOffline)
-          ) : (showInlineBars ? h('div', {
-            style: { width: '100%', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }
-          },
-            renderCompactBar('C', pod.cpuPct, light, hostOffline),
-            renderCompactBar('R', pod.memPct, light, hostOffline)
-          ) : null)
+          )
         );
       }
 
@@ -1529,15 +1565,15 @@ data:
         for (var ti = 0; ti < nodes.length; ti++) {
           totalPods += nodes[ti].pods.length;
         }
-        var naturalH = Math.ceil((totalPods * 8800 + nodes.length * 14000) / Math.max(320, width));
-        var treemapH = Math.min(height, Math.max(280, naturalH));
+        var naturalH = Math.ceil((totalPods * 4800 + nodes.length * 8000) / Math.max(320, width));
+        var treemapH = Math.min(height, Math.max(196, naturalH));
 
         var weighted = nodes.map(function (node) {
           return { item: node, value: Math.max(2.2, node.pods.length + 0.8) };
         });
         var rects = squarify(weighted, 0, 0, width, treemapH, 1);
         var gutter = 4;
-        var headerH = 44;
+        var headerH = 28;
 
         return h('div', {
           style: { position: 'relative', width: width + 'px', height: treemapH + 'px', overflow: 'hidden' }
@@ -1550,7 +1586,7 @@ data:
           var innerH = Math.max(0, tileH - headerH - 8);
           var podRects = squarify(
             node.pods.map(function (p) { return { item: p, value: 1 }; }),
-            0, 0, innerW, innerH, 2.2
+            0, 0, innerW, innerH, 3.6
           );
           var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
           var nh = hoverApi.node(node);
@@ -1580,72 +1616,74 @@ data:
               style: {
                 height: headerH + 'px',
                 flexShrink: 0,
-                padding: '5px 8px 3px 8px',
+                padding: '4px 8px 2px 8px',
                 display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'center',
-                gap: '4px',
+                alignItems: 'center',
+                gap: '8px',
                 borderBottom: 'none'
               }
             },
+              h('span', {
+                style: {
+                  fontSize: tileW < 180 ? '12.5px' : '13.5px',
+                  fontWeight: 700,
+                  letterSpacing: '-0.01em',
+                  fontFamily: UI_FONT,
+                  color: theme.titleColor,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  flex: '0 1 auto',
+                  minWidth: 0
+                }
+              }, tileW < 150 ? shortHostName(node.name).replace('controlplane', 'ctrl') : shortHostName(node.name)),
               h('div', {
-                style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', minWidth: 0 }
+                style: {
+                  flex: '1 1 42px',
+                  minWidth: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px'
+                }
               },
+                renderHostBar(node.cpu, light, theme.offline),
+                renderHostBar(node.mem, light, theme.offline),
+                renderHostBar(node.disk, light, theme.offline)
+              ),
+              theme.label ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 } },
                 h('span', {
                   style: {
-                    fontSize: tileW < 170 ? '12.5px' : '13.5px',
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    fontFamily: UI_FONT,
-                    color: theme.titleColor,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    minWidth: 0
-                  }
-                }, tileW < 150 ? shortHostName(node.name).replace('controlplane', 'ctrl') : shortHostName(node.name)),
-                theme.label ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 } },
-                  h('span', {
-                    style: {
-                      fontSize: '9.5px',
-                      fontWeight: 500,
-                      lineHeight: 1.2,
-                      color: theme.badgeColor,
-                      background: theme.badgeBg,
-                      border: '1px solid transparent',
-                      borderRadius: theme.badgeRadius,
-                      padding: '1px 5px',
-                      fontFamily: UI_FONT
-                    }
-                  }, theme.label),
-                  h('span', {
-                    style: { fontSize: '9.5px', fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', color: t.muted }
-                  }, String(node.pods.length))
-                ) : h('span', {
-                  style: {
-                    display: 'inline-flex',
-                    alignItems: 'center',
                     fontSize: '9.5px',
                     fontWeight: 500,
                     lineHeight: 1.2,
-                    fontFamily: MONO_FONT,
-                    fontVariantNumeric: 'tabular-nums',
-                    color: t.muted,
-                    background: t.surfaceRaised,
+                    color: theme.badgeColor,
+                    background: theme.badgeBg,
                     border: '1px solid transparent',
-                    borderRadius: '9999px',
-                    padding: '1px 6px',
-                    flexShrink: 0
+                    borderRadius: theme.badgeRadius,
+                    padding: '1px 5px',
+                    fontFamily: UI_FONT
                   }
+                }, theme.label),
+                h('span', {
+                  style: { fontSize: '9.5px', fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', color: t.muted }
                 }, String(node.pods.length))
-              ),
-              h('div', {
-                style: { display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }
-              },
-                renderCompactBar('C', node.cpu, light, theme.offline),
-                renderCompactBar('R', node.mem, light, theme.offline),
-                renderCompactBar('D', node.disk, light, theme.offline)
-              )
+              ) : h('span', {
+                style: {
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  fontSize: '9.5px',
+                  fontWeight: 500,
+                  lineHeight: 1.2,
+                  fontFamily: MONO_FONT,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: t.muted,
+                  background: t.surfaceRaised,
+                  border: '1px solid transparent',
+                  borderRadius: '9999px',
+                  padding: '1px 6px',
+                  flexShrink: 0
+                }
+              }, String(node.pods.length))
             ),
             h('div', {
               style: {
