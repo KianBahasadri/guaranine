@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.9.2"
+        "version": "0.9.3"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -3430,6 +3430,270 @@ data:
         );
       }
 
+      function clampScore(v) {
+        return Math.max(0, Math.min(100, v));
+      }
+
+      function renderHealthProductivityPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var goal = Number(options.productivityGoal) > 0 ? Math.min(100, Number(options.productivityGoal)) : 75;
+        var rawRows = extractTableRows(series);
+        var pts = [];
+        for (var i = 0; i < rawRows.length; i++) {
+          var r = rawRows[i];
+          var ms = parseDateMs(r.date);
+          var sc = Number(r.score);
+          if (ms === null || !isFinite(sc)) {
+            continue;
+          }
+          pts.push({
+            ms: ms,
+            dateStr: fmtShortDate(ms),
+            val: clampScore(sc),
+            focus: r.focus !== undefined && r.focus !== null && r.focus !== '' && isFinite(Number(r.focus)) ? clampScore(Number(r.focus)) : null,
+            output: r.output !== undefined && r.output !== null && r.output !== '' && isFinite(Number(r.output)) ? clampScore(Number(r.output)) : null,
+            recovery: r.recovery !== undefined && r.recovery !== null && r.recovery !== '' && isFinite(Number(r.recovery)) ? clampScore(Number(r.recovery)) : null
+          });
+        }
+        pts.sort(function (a, b) { return a.ms - b.ms; });
+
+        var header = h('div', {
+          style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
+        },
+          h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Productivity Estimation'),
+          pts.length === 0
+            ? renderStatusBadge('UNAVAILABLE', t.surfaceRaised, t.muted, '9999px')
+            : h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', fontFamily: MONO_FONT, fontSize: '9.5px', color: t.muted } },
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '3px' } },
+                  h('span', { style: { display: 'inline-block', width: '10px', height: '2px', background: t.accent } }),
+                  '2m'
+                ),
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '3px' } },
+                  h('span', { style: { display: 'inline-block', width: '10px', height: '1.5px', background: t.muted, opacity: 0.65 } }),
+                  'All'
+                ),
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '3px' } },
+                  h('span', { style: { display: 'inline-block', width: '10px', borderTop: '1.5px dashed ' + t.muted } }),
+                  '+45d'
+                )
+              )
+        );
+
+        if (!pts.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          },
+            header,
+            h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '11.5px', padding: '12px', textAlign: 'center' } }, 'No productivity estimates available yet.')
+          );
+        }
+
+        var latest = pts[pts.length - 1];
+        var cutMs = latest.ms - 60 * 86400000;
+        var recentPts = [];
+        for (var ri = 0; ri < pts.length; ri++) {
+          if (pts[ri].ms >= cutMs) {
+            recentPts.push(pts[ri]);
+          }
+        }
+        var delta2m = recentPts.length >= 2 ? (latest.val - recentPts[0].val) : (latest.val - pts[0].val);
+        var deltaText = (delta2m >= 0 ? '+' : '') + Math.round(delta2m) + ' / 2m';
+
+        function avgSlice(arr, count) {
+          var sub = arr.slice(-count);
+          if (!sub.length) { return latest.val; }
+          var s = 0;
+          for (var k = 0; k < sub.length; k++) { s += sub[k].val; }
+          return s / sub.length;
+        }
+        var avg7 = avgSlice(pts, 7);
+        var avg30 = avgSlice(pts, 30);
+        var avg7Sev = avg7 < 45 ? 'danger' : (avg7 < 60 ? 'caution' : 'nominal');
+        var avg7BadgeBg = avg7Sev === 'danger' ? t.dangerSoft : (avg7Sev === 'caution' ? t.cautionSoft : t.surfaceRaised);
+        var avg7Color = avg7Sev === 'danger' ? t.danger : (avg7Sev === 'caution' ? t.caution : t.muted);
+        var avg7Radius = avg7Sev === 'danger' ? '0px' : (avg7Sev === 'caution' ? '4px' : '9999px');
+
+        var horizonDays = 45;
+        var allFitRaw = fitDampedHolt(pts, horizonDays);
+        var recFitRaw = fitDampedHolt(recentPts, horizonDays);
+        function clampSeries(arr) {
+          return arr.map(function (p) { return { ms: p.ms, val: clampScore(p.val) }; });
+        }
+        var allSmoothed = clampSeries(allFitRaw.smoothed);
+        var allForecast = clampSeries(allFitRaw.forecast);
+        var recSmoothed = clampSeries(recFitRaw.smoothed);
+        var recForecast = clampSeries(recFitRaw.forecast);
+        var allEndVal = allForecast.length ? allForecast[allForecast.length - 1].val : null;
+        var recEndVal = recForecast.length ? recForecast[recForecast.length - 1].val : null;
+
+        var plotW = Math.max(160, width - 16);
+        var plotH = Math.max(80, height - 58);
+        var padL = 32;
+        var padR = 8;
+        var padT = 8;
+        var padB = 16;
+        var innerW = Math.max(20, plotW - padL - padR);
+        var innerH = Math.max(20, plotH - padT - padB);
+        var obsW = innerW * 0.82;
+        var nowX = padL + obsW;
+        var fcW = innerW - obsW;
+
+        var minY = 100;
+        for (var mIdx = 0; mIdx < pts.length; mIdx++) {
+          if (pts[mIdx].val < minY) { minY = pts[mIdx].val; }
+        }
+        var yMin = Math.max(0, Math.floor((minY - 8) / 10) * 10);
+        var yMax = 100;
+        function sy(v) { return padT + (1 - (clampScore(v) - yMin) / Math.max(10, yMax - yMin)) * innerH; }
+
+        var allTMin = pts[0].ms;
+        var allTSpan = Math.max(86400000, latest.ms - allTMin);
+        var recTMin = recentPts.length ? recentPts[0].ms : cutMs;
+        var recTSpan = Math.max(86400000, latest.ms - recTMin);
+        function sxAll(ms) { return padL + ((ms - allTMin) / allTSpan) * obsW; }
+        function sxRec(ms) { return padL + ((ms - recTMin) / recTSpan) * obsW; }
+        function sxFc(ms) { return nowX + Math.min(1, Math.max(0, (ms - latest.ms) / (horizonDays * 86400000))) * fcW; }
+
+        function toPath(arr, xFn) {
+          if (arr.length < 2) { return ''; }
+          var parts = [];
+          for (var k = 0; k < arr.length; k++) {
+            parts.push((k === 0 ? 'M' : 'L') + xFn(arr[k].ms).toFixed(1) + ',' + sy(arr[k].val).toFixed(1));
+          }
+          return parts.join(' ');
+        }
+
+        var allPath = toPath(allSmoothed, sxAll);
+        var allFcPath = toPath(allForecast, sxFc);
+        var recPath = toPath(recSmoothed, sxRec);
+        var recFcPath = toPath(recForecast, sxFc);
+
+        var tickCandidates = [yMin, Math.round((yMin + yMax) / 2), Math.round(goal), yMax];
+        var yTicks = [];
+        for (var ti = 0; ti < tickCandidates.length; ti++) {
+          if (yTicks.indexOf(tickCandidates[ti]) === -1) {
+            yTicks.push(tickCandidates[ti]);
+          }
+        }
+        yTicks.sort(function (a, b) { return a - b; });
+
+        var barSlotW = recentPts.length > 0 ? (obsW / recentPts.length) : 4;
+        var barW = Math.max(2, Math.min(10, barSlotW * 0.62));
+        var goalY = sy(goal);
+
+        var fcHover = hoverApi.health('Productivity Forecast', '+45d', [
+          { label: '2m Forecast (+45d)', value: recEndVal !== null ? (Math.round(recEndVal) + '/100') : '\u2014' },
+          { label: 'All Forecast (+45d)', value: allEndVal !== null ? (Math.round(allEndVal) + '/100') : '\u2014' },
+          { label: '2m Rate', value: (recFitRaw.slopePerWeek >= 0 ? '+' : '') + recFitRaw.slopePerWeek.toFixed(1) + ' pts/wk' },
+          { label: 'All-Time Rate', value: (allFitRaw.slopePerWeek >= 0 ? '+' : '') + allFitRaw.slopePerWeek.toFixed(1) + ' pts/wk' },
+          { label: 'Goal', value: Math.round(goal) + '/100' }
+        ], 'ETS(A,Ad,N) continuous-time trend with Huber clipping', 'nominal');
+
+        // Rolling 7d averages for tooltip context across recentPts
+        var recentRolling7 = {};
+        for (var pIdx = 0; pIdx < pts.length; pIdx++) {
+          var wStart = Math.max(0, pIdx - 6);
+          var wSum = 0;
+          for (var wj = wStart; wj <= pIdx; wj++) { wSum += pts[wj].val; }
+          recentRolling7[pts[pIdx].ms] = wSum / (pIdx - wStart + 1);
+        }
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          header,
+          h('div', {
+            style: { height: '28px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexShrink: 0, overflow: 'hidden' }
+          },
+            h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '10px', minWidth: 0, fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums' } },
+              h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '3px' } },
+                h('span', { style: { fontSize: '18px', fontWeight: 700, color: t.inkStrong, lineHeight: 1 } }, String(Math.round(latest.val))),
+                h('span', { style: { fontSize: '10px', color: t.muted } }, '/100')
+              ),
+              h('span', { style: { fontSize: '10px', color: t.muted, whiteSpace: 'nowrap' } }, deltaText),
+              h('span', { style: { fontSize: '10px', color: t.muted, whiteSpace: 'nowrap' } }, '7D ' + Math.round(avg7)),
+              h('span', { style: { fontSize: '10px', color: t.faint, whiteSpace: 'nowrap' } }, '30D ' + Math.round(avg30))
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 } },
+              avg7Sev !== 'nominal' ? renderStatusBadge('7D ' + Math.round(avg7), avg7BadgeBg, avg7Color, avg7Radius) : null,
+              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: t.muted, whiteSpace: 'nowrap' } }, 'Goal ' + Math.round(goal))
+            )
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, padding: '0 8px 4px 8px', overflow: 'hidden', display: 'flex', alignItems: 'stretch' } },
+            h('svg', { width: plotW, height: plotH, viewBox: '0 0 ' + plotW + ' ' + plotH, style: { display: 'block', width: '100%', height: '100%' } },
+              h('rect', { x: padL, y: padT, width: innerW, height: Math.max(0, goalY - padT), fill: t.good, opacity: 0.05 }),
+              h('rect', { x: nowX, y: padT, width: fcW, height: innerH, fill: t.surfaceRaised, opacity: 0.65 }),
+              h('line', { x1: nowX, y1: padT, x2: nowX, y2: padT + innerH, stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '2 2' }),
+              yTicks.map(function (yv, yi) {
+                var y = sy(yv);
+                var isGoal = Math.abs(yv - goal) < 0.5;
+                return h('g', { key: 'pyt-' + yi },
+                  h('line', { x1: padL, y1: y, x2: plotW - padR, y2: y, stroke: isGoal ? t.good : t.line, strokeWidth: 1, strokeOpacity: isGoal ? 0.65 : 1, strokeDasharray: isGoal ? '4 3' : undefined }),
+                  h('text', { x: padL - 5, y: y + 3, textAnchor: 'end', fill: isGoal ? t.good : t.muted, fontSize: '9px', fontFamily: MONO_FONT }, String(yv))
+                );
+              }),
+              h('text', { x: plotW - padR - 2, y: Math.max(padT + 8, goalY - 3), textAnchor: 'end', fill: t.good, fontSize: '8.5px', fontFamily: MONO_FONT, opacity: 0.85 }, 'Goal ' + Math.round(goal)),
+              recentPts.map(function (pt, idx) {
+                var cx = sxRec(pt.ms);
+                var yTop = sy(pt.val);
+                var barH = Math.max(2, padT + innerH - yTop);
+                var daySev = pt.val < 45 ? 'danger' : (pt.val < 60 ? 'caution' : 'nominal');
+                var fill = daySev === 'danger' ? t.danger : (daySev === 'caution' ? t.caution : t.controlSelected);
+                var opac = daySev === 'danger' ? 0.55 : (daySev === 'caution' ? 0.42 : 0.24);
+                var r7 = recentRolling7[pt.ms];
+                var diffGoal = pt.val - goal;
+                var rows = [
+                  { label: 'Score', value: Math.round(pt.val) + '/100' },
+                  { label: '7d Avg', value: r7 !== undefined ? (Math.round(r7) + '/100') : '\u2014' },
+                  { label: 'vs Goal', value: (diffGoal >= 0 ? '+' : '') + Math.round(diffGoal) }
+                ];
+                if (pt.focus !== null) { rows.push({ label: 'Focus', value: String(Math.round(pt.focus)) }); }
+                if (pt.output !== null) { rows.push({ label: 'Output', value: String(Math.round(pt.output)) }); }
+                if (pt.recovery !== null) { rows.push({ label: 'Recovery', value: String(Math.round(pt.recovery)) }); }
+                var lh = hoverApi.health('Productivity', pt.dateStr, rows, null, daySev);
+                return h('g', { key: 'pd-' + idx },
+                  h('rect', {
+                    x: cx - barW / 2,
+                    y: yTop,
+                    width: barW,
+                    height: barH,
+                    rx: daySev === 'danger' ? 0 : 1,
+                    fill: fill,
+                    opacity: opac
+                  }),
+                  h('rect', {
+                    x: cx - barSlotW / 2,
+                    y: padT,
+                    width: Math.max(4, barSlotW),
+                    height: innerH,
+                    fill: 'transparent',
+                    style: { cursor: 'pointer' },
+                    onMouseEnter: lh.onMouseEnter,
+                    onMouseMove: lh.onMouseMove,
+                    onMouseLeave: lh.onMouseLeave
+                  })
+                );
+              }),
+              allPath ? h('path', { d: allPath, fill: 'none', stroke: t.muted, strokeWidth: 1.5, strokeOpacity: 0.55 }) : null,
+              allFcPath ? h('path', { d: allFcPath, fill: 'none', stroke: t.muted, strokeWidth: 1.5, strokeOpacity: 0.55, strokeDasharray: '4 3' }) : null,
+              allForecast.length ? h('circle', { cx: sxFc(allForecast[allForecast.length - 1].ms), cy: sy(allEndVal), r: 2.5, fill: t.surface, stroke: t.muted, strokeWidth: 1.3 }) : null,
+              recPath ? h('path', { d: recPath, fill: 'none', stroke: t.accent, strokeWidth: 2.2 }) : null,
+              recFcPath ? h('path', { d: recFcPath, fill: 'none', stroke: t.accent, strokeWidth: 2, strokeDasharray: '5 3' }) : null,
+              recForecast.length ? h('circle', { cx: sxFc(recForecast[recForecast.length - 1].ms), cy: sy(recEndVal), r: 3, fill: t.accent, stroke: t.surface, strokeWidth: 1.2 }) : null,
+              h('rect', {
+                x: nowX, y: padT, width: fcW, height: innerH, fill: 'transparent', style: { cursor: 'pointer' },
+                onMouseEnter: fcHover.onMouseEnter,
+                onMouseMove: fcHover.onMouseMove,
+                onMouseLeave: fcHover.onMouseLeave
+              }),
+              h('text', { x: padL, y: plotH - 3, textAnchor: 'start', fill: t.faint, fontSize: '8.5px', fontFamily: MONO_FONT }, fmtShortDate(allTMin) + ' / ' + fmtShortDate(recTMin)),
+              h('text', { x: nowX, y: plotH - 3, textAnchor: 'middle', fill: t.muted, fontSize: '8.5px', fontFamily: MONO_FONT }, 'Now'),
+              h('text', { x: plotW - padR, y: plotH - 3, textAnchor: 'end', fill: t.faint, fontSize: '8.5px', fontFamily: MONO_FONT }, '+45d')
+            )
+          )
+        );
+      }
+
       function renderTooltipRow(label, value, valueColor, bold, mono, labelColor) {
         return h('div', {
           style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', lineHeight: 1.5 }
@@ -3814,6 +4078,8 @@ data:
           content = renderHealthWorkoutsPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'health-sleep') {
           content = renderHealthSleepPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'health-productivity') {
+          content = renderHealthProductivityPanel(series, props.width, props.height, hoverApi, options, light);
         } else {
           var nodes = buildClusterModel(series);
           if (!nodes.length) {
@@ -3851,9 +4117,15 @@ data:
                 { value: 'security', label: 'Security' },
                 { value: 'health-weight', label: 'Health: Weight & BMI' },
                 { value: 'health-workouts', label: 'Health: Workouts' },
-                { value: 'health-sleep', label: 'Health: Sleep' }
+                { value: 'health-sleep', label: 'Health: Sleep' },
+                { value: 'health-productivity', label: 'Health: Productivity' }
               ]
             }
+          })
+          .addNumberInput({
+            path: 'productivityGoal',
+            name: 'Productivity goal (0-100)',
+            defaultValue: 75
           })
           .addSelect({
             path: 'unit',
