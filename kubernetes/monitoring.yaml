@@ -393,7 +393,7 @@ data:
       "panels": [
         {
           "id": 1, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
-          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 6},
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 7},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {"refId": "A", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_condition{condition=\"Ready\",status=\"true\"})"},
@@ -405,7 +405,11 @@ data:
             {"refId": "G", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (container_memory_working_set_bytes{container!=\"\",container!=\"POD\",pod!=\"\"})"},
             {"refId": "H", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_cpu_usage_seconds_total{container!=\"\",container!=\"POD\",pod!=\"\"}[5m]))"},
             {"refId": "I", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_capacity{resource=\"cpu\",unit=\"core\"})"},
-            {"refId": "J", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})"}
+            {"refId": "J", "format": "table", "instant": true, "range": false, "expr": "max by(node) (kube_node_status_capacity{resource=\"memory\",unit=\"byte\"})"},
+            {"refId": "K", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (kube_pod_container_resource_limits{resource=\"cpu\"})"},
+            {"refId": "L", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (kube_pod_container_resource_limits{resource=\"memory\"})"},
+            {"refId": "M", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_fs_reads_bytes_total{container!=\"\",container!=\"POD\",pod!=\"\"}[5m]) + rate(container_fs_writes_bytes_total{container!=\"\",container!=\"POD\",pod!=\"\"}[5m]))"},
+            {"refId": "N", "format": "table", "instant": true, "range": false, "expr": "sum by(namespace,pod) (rate(container_network_receive_bytes_total{pod!=\"\"}[5m]) + rate(container_network_transmit_bytes_total{pod!=\"\"}[5m]))"}
           ],
           "options": {"dimSystemPods": true}
         }
@@ -798,7 +802,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.5.0"
+        "version": "0.6.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -813,6 +817,8 @@ data:
       var SYSTEM_POD_PREFIXES = ['battery-status', 'kairos-node-labeler'];
       var UI_FONT = '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       var MONO_FONT = '"IBM Plex Mono", Consolas, monospace';
+      var DISK_IO_MAX_BPS = 52428800; // 50 MiB/s fixed reference scale for pod Disk I/O bar
+      var NET_IO_MAX_BPS = 12500000;  // 100 Mbit/s (12.5 MB/s) fixed reference scale for pod Network I/O bar
 
       function getTokens(light) {
         if (light) {
@@ -936,6 +942,25 @@ data:
           return (cores * 1000).toFixed(1) + 'm';
         }
         return cores.toFixed(2) + ' cores';
+      }
+
+      function fmtRate(bps) {
+        if (bps === null || bps === undefined || isNaN(bps)) {
+          return '\u2014';
+        }
+        if (bps <= 0) {
+          return '0 B/s';
+        }
+        if (bps >= 1073741824) {
+          return (bps / 1073741824).toFixed(1) + 'G/s';
+        }
+        if (bps >= 1048576) {
+          return (bps / 1048576).toFixed(1) + 'M/s';
+        }
+        if (bps >= 1024) {
+          return Math.round(bps / 1024) + 'K/s';
+        }
+        return Math.round(bps) + 'B/s';
       }
 
       function fmtPct(val) {
@@ -1093,6 +1118,30 @@ data:
           podCpuMap[(podCpuRows[i6b].namespace || '') + '/' + (podCpuRows[i6b].pod || '')] = podCpuRows[i6b]._value;
         }
 
+        var podCpuLimMap = {};
+        var podCpuLimRows = extractRows(series, 'K');
+        for (var i6c = 0; i6c < podCpuLimRows.length; i6c++) {
+          podCpuLimMap[(podCpuLimRows[i6c].namespace || '') + '/' + (podCpuLimRows[i6c].pod || '')] = podCpuLimRows[i6c]._value;
+        }
+
+        var podMemLimMap = {};
+        var podMemLimRows = extractRows(series, 'L');
+        for (var i6d = 0; i6d < podMemLimRows.length; i6d++) {
+          podMemLimMap[(podMemLimRows[i6d].namespace || '') + '/' + (podMemLimRows[i6d].pod || '')] = podMemLimRows[i6d]._value;
+        }
+
+        var podDiskIoMap = {};
+        var podDiskIoRows = extractRows(series, 'M');
+        for (var i6e = 0; i6e < podDiskIoRows.length; i6e++) {
+          podDiskIoMap[(podDiskIoRows[i6e].namespace || '') + '/' + (podDiskIoRows[i6e].pod || '')] = podDiskIoRows[i6e]._value;
+        }
+
+        var podNetIoMap = {};
+        var podNetIoRows = extractRows(series, 'N');
+        for (var i6f = 0; i6f < podNetIoRows.length; i6f++) {
+          podNetIoMap[(podNetIoRows[i6f].namespace || '') + '/' + (podNetIoRows[i6f].pod || '')] = podNetIoRows[i6f]._value;
+        }
+
         var podSeen = {};
         var podRows = extractRows(series, 'E');
         for (var i7 = 0; i7 < podRows.length; i7++) {
@@ -1107,6 +1156,10 @@ data:
           }
           podSeen[pk] = true;
           var rawCpu = podCpuMap[pk];
+          var rawCpuLim = podCpuLimMap[pk];
+          var rawMemLim = podMemLimMap[pk];
+          var rawDiskIo = podDiskIoMap[pk];
+          var rawNetIo = podNetIoMap[pk];
           host.pods.push({
             namespace: pr.namespace || 'default',
             name: pr.pod,
@@ -1115,6 +1168,10 @@ data:
             restarts: restartsMap[pk] || 0,
             memBytes: podMemMap[pk] || 0,
             cpuCores: (rawCpu === undefined || rawCpu === null || isNaN(rawCpu)) ? null : Number(rawCpu),
+            cpuLimit: (rawCpuLim === undefined || rawCpuLim === null || isNaN(rawCpuLim)) ? null : Number(rawCpuLim),
+            memLimit: (rawMemLim === undefined || rawMemLim === null || isNaN(rawMemLim)) ? null : Number(rawMemLim),
+            diskBps: (rawDiskIo === undefined || rawDiskIo === null || isNaN(rawDiskIo)) ? null : Number(rawDiskIo),
+            netBps: (rawNetIo === undefined || rawNetIo === null || isNaN(rawNetIo)) ? null : Number(rawNetIo),
             system: isSystemPod(pr.pod)
           });
         }
@@ -1123,8 +1180,12 @@ data:
           var n = nodesMap[k];
           for (var pi = 0; pi < n.pods.length; pi++) {
             var pod = n.pods[pi];
-            pod.cpuPct = (pod.cpuCores !== null && n.cpuCap > 0) ? Math.min(100, (pod.cpuCores / n.cpuCap) * 100) : null;
-            pod.memPct = (pod.memBytes > 0 && n.memCap > 0) ? Math.min(100, (pod.memBytes / n.memCap) * 100) : null;
+            var cpuDenom = (pod.cpuLimit !== null && pod.cpuLimit > 0) ? pod.cpuLimit : n.cpuCap;
+            var memDenom = (pod.memLimit !== null && pod.memLimit > 0) ? pod.memLimit : n.memCap;
+            pod.cpuPct = (pod.cpuCores !== null && cpuDenom > 0) ? Math.min(100, (pod.cpuCores / cpuDenom) * 100) : null;
+            pod.memPct = (pod.memBytes > 0 && memDenom > 0) ? Math.min(100, (pod.memBytes / memDenom) * 100) : null;
+            pod.diskPct = (pod.diskBps !== null) ? Math.min(100, (pod.diskBps / DISK_IO_MAX_BPS) * 100) : null;
+            pod.netPct = (pod.netBps !== null) ? Math.min(100, (pod.netBps / NET_IO_MAX_BPS) * 100) : null;
           }
           n.pods.sort(function (a, b) {
             if (a.system !== b.system) {
@@ -1516,7 +1577,9 @@ data:
             }
           },
             renderPodBgBar(pod.cpuPct, light, hostOffline, true),
-            renderPodBgBar(pod.memPct, light, hostOffline, false)
+            renderPodBgBar(pod.memPct, light, hostOffline, true),
+            renderPodBgBar(pod.diskPct, light, hostOffline, true),
+            renderPodBgBar(pod.netPct, light, hostOffline, false)
           ),
           h('div', {
             style: {
@@ -1565,8 +1628,8 @@ data:
         for (var ti = 0; ti < nodes.length; ti++) {
           totalPods += nodes[ti].pods.length;
         }
-        var naturalH = Math.ceil((totalPods * 4800 + nodes.length * 8000) / Math.max(320, width));
-        var treemapH = Math.min(height, Math.max(196, naturalH));
+        var naturalH = Math.ceil((totalPods * 5600 + nodes.length * 9000) / Math.max(320, width));
+        var treemapH = Math.min(height, Math.max(224, naturalH));
 
         var weighted = nodes.map(function (node) {
           return { item: node, value: Math.max(2.2, node.pods.length + 0.8) };
@@ -1586,7 +1649,7 @@ data:
           var innerH = Math.max(0, tileH - headerH - 8);
           var podRects = squarify(
             node.pods.map(function (p) { return { item: p, value: 1 }; }),
-            0, 0, innerW, innerH, 3.6
+            0, 0, innerW, innerH, 3.2
           );
           var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
           var nh = hoverApi.node(node);
@@ -1763,7 +1826,7 @@ data:
         var t = getTokens(light);
         var offset = 12;
         var cardW = 280;
-        var estH = tooltip.kind === 'pod' ? 195 : 225;
+        var estH = tooltip.kind === 'pod' ? 235 : 225;
         var left = (tooltip.x + offset + cardW <= panelW - 6)
           ? (tooltip.x + offset)
           : (tooltip.x - cardW - offset);
@@ -1824,8 +1887,18 @@ data:
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
               renderTooltipRow('Status', renderStatusBadge(statusLabel, statusBg, statusColor, statusRadius), null, false, false, t.muted),
               renderTooltipRow('Host', node.name, hostOffline ? t.danger : t.ink, hostOffline, true, t.muted),
-              renderTooltipRow('CPU', fmtCpu(pod.cpuCores) + (pod.cpuPct !== null ? (' (' + pod.cpuPct.toFixed(1) + '%)') : ''), t.ink, false, true, t.muted),
-              renderTooltipRow('Memory', (fmtBytes(pod.memBytes) || '\u2014') + (pod.memPct !== null ? (' (' + pod.memPct.toFixed(1) + '%)') : ''), t.ink, false, true, t.muted),
+              renderTooltipRow(
+                'CPU',
+                fmtCpu(pod.cpuCores) + (pod.cpuPct !== null ? (' (' + pod.cpuPct.toFixed(1) + '% of ' + (pod.cpuLimit > 0 ? 'lim' : 'host') + ')') : ''),
+                t.ink, false, true, t.muted
+              ),
+              renderTooltipRow(
+                'Memory',
+                (fmtBytes(pod.memBytes) || '\u2014') + (pod.memPct !== null ? (' (' + pod.memPct.toFixed(1) + '% of ' + (pod.memLimit > 0 ? fmtBytes(pod.memLimit) : 'host') + ')') : ''),
+                t.ink, false, true, t.muted
+              ),
+              renderTooltipRow('Disk I/O', fmtRate(pod.diskBps), t.ink, false, true, t.muted),
+              renderTooltipRow('Network', fmtRate(pod.netBps), t.ink, false, true, t.muted),
               renderTooltipRow('Restarts', String(pod.restarts), pod.restarts > 0 ? t.caution : t.muted, pod.restarts > 0, true, t.muted)
             )
           );

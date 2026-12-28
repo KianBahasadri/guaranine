@@ -88,7 +88,7 @@ class MonitoringTests(unittest.TestCase):
         self.assertIs(fleet_panel['transparent'], True)
         self.assertEqual(
             [target['refId'] for target in fleet_panel['targets']],
-            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
+            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'],
         )
 
         settings = configparser.ConfigParser(interpolation=None)
