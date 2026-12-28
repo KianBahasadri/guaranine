@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.9.5"
+        "version": "0.10.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -3694,6 +3694,456 @@ data:
         );
       }
 
+      function sevStyle(sev, t) {
+        if (sev === 'danger') {
+          return { bg: t.dangerSoft, border: t.danger, color: t.danger, radius: '0px' };
+        }
+        if (sev === 'caution') {
+          return { bg: t.cautionSoft, border: t.caution, color: t.caution, radius: '4px' };
+        }
+        return { bg: t.surface, border: t.line, color: t.muted, radius: '6px' };
+      }
+
+      function renderGoalsWavesPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var rawRows = extractTableRows(series);
+        var northStar = options.northStar ? String(options.northStar) : '';
+        var waveOrder = [];
+        var wavesMap = {};
+        for (var i = 0; i < rawRows.length; i++) {
+          var r = rawRows[i];
+          var wName = String(r.wave || '').trim();
+          var title = String(r.title || '').trim();
+          if (!wName || !title) {
+            continue;
+          }
+          if (!wavesMap[wName]) {
+            wavesMap[wName] = { name: wName, horizon: String(r.horizon || ''), items: [] };
+            waveOrder.push(wName);
+          }
+          wavesMap[wName].items.push({
+            title: title,
+            status: String(r.status || ''),
+            severity: String(r.severity || 'nominal'),
+            target: String(r.target || ''),
+            category: String(r.category || ''),
+            detail: String(r.detail || ''),
+            ref: String(r.ref || '')
+          });
+        }
+
+        var header = h('div', {
+          style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexShrink: 0, overflow: 'hidden' }
+        },
+          h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em', flexShrink: 0 } }, 'Rolling Wave Plan'),
+          northStar ? h('span', {
+            style: { fontSize: '10.5px', color: t.muted, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }
+          }, northStar) : null
+        );
+
+        if (!waveOrder.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          },
+            header,
+            h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '11.5px', padding: '12px' } }, 'No rolling-wave goals connected.')
+          );
+        }
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          header,
+          h('div', {
+            style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', gap: '6px', overflow: 'hidden' }
+          }, waveOrder.map(function (wn) {
+            var wave = wavesMap[wn];
+            return h('div', {
+              key: wn,
+              style: {
+                flex: 1,
+                minWidth: 0,
+                minHeight: 0,
+                background: t.surfaceRaised,
+                border: '1px solid ' + t.line,
+                borderRadius: '6px',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden'
+              }
+            },
+              h('div', {
+                style: { height: '24px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', borderBottom: '1px solid ' + t.line, flexShrink: 0 }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '5px', minWidth: 0 } },
+                  h('span', { style: { fontSize: '11px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, wave.name),
+                  wave.horizon ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, wave.horizon) : null
+                ),
+                renderStatusBadge(String(wave.items.length), t.surface, t.muted, '9999px')
+              ),
+              h('div', {
+                style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '5px', display: 'flex', flexDirection: 'column', gap: '4px' }
+              }, wave.items.map(function (it, idx) {
+                var st = sevStyle(it.severity, t);
+                var isFlagged = it.severity === 'danger' || it.severity === 'caution';
+                var rows = [
+                  { label: 'Wave', value: wave.name + (wave.horizon ? (' \u00b7 ' + wave.horizon) : '') }
+                ];
+                if (it.category) { rows.push({ label: 'Category', value: it.category }); }
+                if (it.status) { rows.push({ label: 'Status', value: it.status }); }
+                if (it.target) { rows.push({ label: 'Target', value: it.target }); }
+                if (it.ref) { rows.push({ label: 'Ref', value: it.ref }); }
+                var hh = hoverApi.health(it.title, it.status || it.category || null, rows, it.detail || null, it.severity);
+                return h('div', {
+                  key: wn + '-' + idx,
+                  onMouseEnter: hh.onMouseEnter,
+                  onMouseMove: hh.onMouseMove,
+                  onMouseLeave: hh.onMouseLeave,
+                  style: {
+                    padding: '5px 7px',
+                    background: st.bg,
+                    border: '1px solid ' + st.border,
+                    borderRadius: st.radius,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                    cursor: 'default',
+                    flexShrink: 0,
+                    minWidth: 0
+                  }
+                },
+                  h('span', {
+                    style: {
+                      fontSize: '11px',
+                      fontWeight: isFlagged ? 600 : 500,
+                      color: it.severity === 'danger' ? t.danger : (it.severity === 'caution' ? t.inkStrong : t.ink),
+                      fontFamily: UI_FONT,
+                      lineHeight: 1.25
+                    }
+                  }, it.title),
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.category || it.status),
+                    it.target ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: isFlagged ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, it.target) : null
+                  )
+                );
+              }))
+            );
+          }))
+        );
+      }
+
+      function renderGoalsTracksPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var rawRows = extractTableRows(series);
+        var tracks = [];
+        var cautionCnt = 0;
+        var dangerCnt = 0;
+        for (var i = 0; i < rawRows.length; i++) {
+          var r = rawRows[i];
+          var title = String(r.title || '').trim();
+          if (!title) {
+            continue;
+          }
+          var pctRaw = r.progress_pct;
+          var hasPct = pctRaw !== undefined && pctRaw !== null && pctRaw !== '' && isFinite(Number(pctRaw));
+          var sev = String(r.severity || 'nominal');
+          if (sev === 'danger') { dangerCnt++; } else if (sev === 'caution') { cautionCnt++; }
+          tracks.push({
+            title: title,
+            kind: String(r.kind || ''),
+            pct: hasPct ? Math.max(0, Math.min(100, Number(pctRaw))) : null,
+            metric: String(r.metric || ''),
+            status: String(r.status || ''),
+            severity: sev,
+            target: String(r.target || ''),
+            detail: String(r.detail || ''),
+            ref: String(r.ref || '')
+          });
+        }
+
+        var badgeBg = dangerCnt > 0 ? t.dangerSoft : (cautionCnt > 0 ? t.cautionSoft : t.surfaceRaised);
+        var badgeColor = dangerCnt > 0 ? t.danger : (cautionCnt > 0 ? t.caution : t.muted);
+        var badgeRadius = dangerCnt > 0 ? '0px' : (cautionCnt > 0 ? '4px' : '9999px');
+        var badgeText = dangerCnt > 0 ? (dangerCnt + ' blocked') : (cautionCnt > 0 ? (cautionCnt + ' gate' + (cautionCnt === 1 ? '' : 's')) : String(tracks.length));
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          h('div', {
+            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
+          },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Active Tracks & Gates'),
+            renderStatusBadge(badgeText, badgeBg, badgeColor, badgeRadius)
+          ),
+          h('div', {
+            style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '4px' }
+          }, tracks.length ? tracks.map(function (tr, idx) {
+            var st = sevStyle(tr.severity, t);
+            var isFlagged = tr.severity === 'danger' || tr.severity === 'caution';
+            var barFill = tr.severity === 'danger' ? t.danger : (tr.severity === 'caution' ? t.caution : t.controlSelected);
+            var rows = [];
+            if (tr.status) { rows.push({ label: 'Status', value: tr.status }); }
+            if (tr.metric) { rows.push({ label: 'Metric', value: tr.metric }); }
+            if (tr.target) { rows.push({ label: 'Target', value: tr.target }); }
+            if (tr.ref) { rows.push({ label: 'Ref', value: tr.ref }); }
+            var hh = hoverApi.health(tr.title, tr.status || tr.kind || null, rows, tr.detail || null, tr.severity);
+            return h('div', {
+              key: tr.title + '-' + idx,
+              onMouseEnter: hh.onMouseEnter,
+              onMouseMove: hh.onMouseMove,
+              onMouseLeave: hh.onMouseLeave,
+              style: {
+                padding: '5px 7px',
+                background: isFlagged ? st.bg : t.surfaceRaised,
+                border: '1px solid ' + st.border,
+                borderRadius: st.radius,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
+                flexShrink: 0,
+                cursor: 'default'
+              }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', minWidth: 0 } },
+                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '5px', minWidth: 0 } },
+                  h('span', { style: { fontSize: '11px', fontWeight: 600, color: isFlagged ? t.inkStrong : t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, tr.title),
+                  tr.kind ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, tr.kind) : null
+                ),
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '10px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isFlagged ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, tr.metric || (tr.pct !== null ? (Math.round(tr.pct) + '%') : '\u2014'))
+              ),
+              tr.pct !== null
+                ? h('div', { style: { width: '100%', height: '4px', background: t.line, borderRadius: tr.severity === 'danger' ? '0px' : '2px', overflow: 'hidden' } },
+                    h('div', { style: { width: tr.pct + '%', height: '100%', background: barFill, opacity: isFlagged ? 0.85 : 0.72 } })
+                  )
+                : h('div', { style: { width: '100%', height: '0px', borderTop: '1px dashed ' + (isFlagged ? st.color : t.lineStrong), opacity: isFlagged ? 0.55 : 0.7, margin: '1.5px 0' } })
+            );
+          }) : h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '11.5px' } }, 'No tracks configured.'))
+        );
+      }
+
+      function renderPipMeter(lvl, light) {
+        var t = getTokens(light);
+        if (lvl === 0) {
+          return h('span', {
+            style: { fontFamily: MONO_FONT, fontSize: '8.5px', fontWeight: 600, color: t.good, background: t.goodSoft, padding: '1px 4px', borderRadius: '3px', letterSpacing: '0.03em' }
+          }, 'GEN');
+        }
+        var pips = [];
+        for (var p = 1; p <= 4; p++) {
+          var active = p <= lvl;
+          var fill = !active ? t.line : (lvl >= 4 ? t.caution : (lvl === 3 ? t.muted : t.controlSelected));
+          pips.push(h('span', {
+            key: 'pip-' + p,
+            style: { display: 'inline-block', width: '7px', height: '7px', borderRadius: '1.5px', background: fill, opacity: active ? (lvl >= 4 ? 0.85 : 0.72) : 0.65 }
+          }));
+        }
+        return h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: '2px' } }, pips);
+      }
+
+      function renderGoalsMatrixPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var rawRows = extractTableRows(series);
+        var items = [];
+        var activeCnt = 0;
+        for (var i = 0; i < rawRows.length; i++) {
+          var r = rawRows[i];
+          var goal = String(r.goal || '').trim();
+          if (!goal) {
+            continue;
+          }
+          var status = String(r.status || 'Parking Lot');
+          if (status.toLowerCase().indexOf('parking') === -1 && status.toLowerCase().indexOf('paused') === -1) {
+            activeCnt++;
+          }
+          items.push({
+            goal: goal,
+            category: String(r.category || ''),
+            capLvl: isFinite(Number(r.capital_lvl)) ? Math.max(0, Math.min(4, Math.round(Number(r.capital_lvl)))) : 0,
+            capLabel: String(r.capital_label || ''),
+            timeLvl: isFinite(Number(r.time_lvl)) ? Math.max(0, Math.min(4, Math.round(Number(r.time_lvl)))) : 0,
+            timeLabel: String(r.time_label || ''),
+            status: status,
+            severity: String(r.severity || 'nominal'),
+            prereqs: String(r.prereqs || ''),
+            location: String(r.location || ''),
+            ref: String(r.ref || '')
+          });
+        }
+
+        var gridCols = width >= 540 ? 'minmax(130px, 1.5fr) minmax(80px, 0.9fr) 56px 56px minmax(92px, 0.85fr)' : 'minmax(110px, 1.6fr) 48px 48px minmax(72px, 0.8fr)';
+        var wide = width >= 540;
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          h('div', {
+            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
+          },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Goal Inventory & Resource Audit'),
+            renderStatusBadge(activeCnt + ' active / ' + items.length, t.surfaceRaised, t.muted, '9999px')
+          ),
+          h('div', {
+            style: {
+              height: '18px',
+              padding: '0 14px',
+              display: 'grid',
+              gridTemplateColumns: gridCols,
+              alignItems: 'center',
+              gap: '8px',
+              fontFamily: MONO_FONT,
+              fontSize: '8.5px',
+              color: t.faint,
+              letterSpacing: '0.04em',
+              flexShrink: 0,
+              borderBottom: '1px solid ' + t.line
+            }
+          },
+            h('span', null, 'GOAL'),
+            wide ? h('span', null, 'CATEGORY') : null,
+            h('span', null, 'CAP'),
+            h('span', null, 'TIME'),
+            h('span', { style: { textAlign: 'right' } }, 'STATUS')
+          ),
+          h('div', {
+            style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '4px 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '2px' }
+          }, items.map(function (it, idx) {
+            var sLow = it.status.toLowerCase();
+            var isParked = sLow.indexOf('parking') !== -1 || sLow.indexOf('paused') !== -1;
+            var isActive = sLow.indexOf('active') !== -1;
+            var isFlagged = it.severity === 'caution' || it.severity === 'danger';
+            var stBg = it.severity === 'danger' ? t.dangerSoft : (it.severity === 'caution' ? t.cautionSoft : (isActive ? t.actionPrimary : 'transparent'));
+            var stColor = it.severity === 'danger' ? t.danger : (it.severity === 'caution' ? t.caution : (isActive ? t.ink : (isParked ? t.faint : t.muted)));
+            var stRadius = it.severity === 'danger' ? '0px' : (it.severity === 'caution' ? '4px' : '9999px');
+            var rows = [
+              { label: 'Category', value: it.category || '\u2014' },
+              { label: 'Capital', value: it.capLabel || '\u2014' },
+              { label: 'Time', value: it.timeLabel || '\u2014' },
+              { label: 'Status', value: it.status }
+            ];
+            if (it.prereqs) { rows.push({ label: 'Prereqs', value: it.prereqs }); }
+            if (it.location) { rows.push({ label: 'Location', value: it.location }); }
+            if (it.ref) { rows.push({ label: 'Ref', value: it.ref }); }
+            var hh = hoverApi.health(it.goal, it.status, rows, null, it.severity);
+            return h('div', {
+              key: it.goal + '-' + idx,
+              onMouseEnter: hh.onMouseEnter,
+              onMouseMove: hh.onMouseMove,
+              onMouseLeave: hh.onMouseLeave,
+              style: {
+                display: 'grid',
+                gridTemplateColumns: gridCols,
+                alignItems: 'center',
+                gap: '8px',
+                padding: '3.5px 6px',
+                borderRadius: '4px',
+                background: isFlagged ? (it.severity === 'danger' ? t.dangerSoft : t.cautionSoft) : (idx % 2 === 1 ? t.surfaceRaised : 'transparent'),
+                cursor: 'default',
+                flexShrink: 0,
+                minWidth: 0
+              }
+            },
+              h('span', { style: { fontSize: '11px', fontWeight: isParked ? 400 : 600, color: isParked ? t.muted : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.goal),
+              wide ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.category) : null,
+              renderPipMeter(it.capLvl, light),
+              renderPipMeter(it.timeLvl, light),
+              h('div', { style: { display: 'flex', justifyContent: 'flex-end', minWidth: 0 } },
+                h('span', {
+                  style: {
+                    fontFamily: MONO_FONT,
+                    fontSize: '9px',
+                    fontWeight: isActive || isFlagged ? 600 : 400,
+                    padding: '1px 5px',
+                    borderRadius: stRadius,
+                    background: stBg,
+                    color: stColor,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
+                  }
+                }, it.status)
+              )
+            );
+          }))
+        );
+      }
+
+      function renderGoalsOdysseyPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var rawRows = extractTableRows(series);
+        var paths = [];
+        for (var i = 0; i < rawRows.length; i++) {
+          var r = rawRows[i];
+          var pName = String(r.path || '').trim();
+          if (!pName) {
+            continue;
+          }
+          paths.push({
+            path: pName,
+            name: String(r.name || ''),
+            status: String(r.status || ''),
+            severity: String(r.severity || 'nominal'),
+            headline: String(r.headline || ''),
+            incomeModel: String(r.income_model || ''),
+            prototypes: String(r.prototypes || ''),
+            assumptions: String(r.assumptions || ''),
+            activeGoals: String(r.active_goals || '')
+          });
+        }
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+        },
+          h('div', {
+            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
+          },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Odyssey 5-Year Paths'),
+            renderStatusBadge(paths.length + ' scenarios', t.surfaceRaised, t.muted, '9999px')
+          ),
+          h('div', {
+            style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' }
+          }, paths.map(function (p, idx) {
+            var st = sevStyle(p.severity, t);
+            var isFlagged = p.severity === 'caution' || p.severity === 'danger';
+            var rows = [];
+            if (p.incomeModel) { rows.push({ label: 'Income / Housing', value: p.incomeModel }); }
+            if (p.activeGoals) { rows.push({ label: 'Active Goals', value: p.activeGoals }); }
+            if (p.assumptions) { rows.push({ label: 'Assumptions', value: p.assumptions }); }
+            if (p.prototypes) { rows.push({ label: 'Prototypes', value: p.prototypes }); }
+            var hh = hoverApi.health(p.path + (p.name ? (' \u00b7 ' + p.name) : ''), p.status || null, rows, p.headline || null, p.severity);
+            return h('div', {
+              key: p.path + '-' + idx,
+              onMouseEnter: hh.onMouseEnter,
+              onMouseMove: hh.onMouseMove,
+              onMouseLeave: hh.onMouseLeave,
+              style: {
+                flex: 1,
+                minHeight: 0,
+                padding: '7px 9px',
+                background: isFlagged ? st.bg : t.surfaceRaised,
+                border: '1px solid ' + st.border,
+                borderRadius: st.radius,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: '3px',
+                overflow: 'hidden',
+                cursor: 'default'
+              }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
+                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '6px', minWidth: 0 } },
+                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: isFlagged ? st.color : t.muted, letterSpacing: '0.04em', flexShrink: 0 } }, p.path.toUpperCase()),
+                  h('span', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, p.name)
+                ),
+                p.status ? renderStatusBadge(p.status, isFlagged ? st.bg : t.surface, isFlagged ? st.color : t.muted, isFlagged ? st.radius : '9999px') : null
+              ),
+              h('div', { style: { fontSize: '10.5px', color: t.ink, fontFamily: UI_FONT, lineHeight: 1.3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } }, p.headline),
+              p.prototypes ? h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Test: ' + p.prototypes) : null
+            );
+          }))
+        );
+      }
+
       function renderTooltipRow(label, value, valueColor, bold, mono, labelColor) {
         return h('div', {
           style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', lineHeight: 1.5 }
@@ -4080,6 +4530,14 @@ data:
           content = renderHealthSleepPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'health-productivity') {
           content = renderHealthProductivityPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'goals-waves') {
+          content = renderGoalsWavesPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'goals-tracks') {
+          content = renderGoalsTracksPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'goals-matrix') {
+          content = renderGoalsMatrixPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'goals-odyssey') {
+          content = renderGoalsOdysseyPanel(series, props.width, props.height, hoverApi, options, light);
         } else {
           var nodes = buildClusterModel(series);
           if (!nodes.length) {
@@ -4121,9 +4579,18 @@ data:
                 { value: 'health-weight', label: 'Health: Weight & BMI' },
                 { value: 'health-workouts', label: 'Health: Workouts' },
                 { value: 'health-sleep', label: 'Health: Sleep' },
-                { value: 'health-productivity', label: 'Health: Productivity' }
+                { value: 'health-productivity', label: 'Health: Productivity' },
+                { value: 'goals-waves', label: 'Goals: Rolling Waves' },
+                { value: 'goals-tracks', label: 'Goals: Active Tracks' },
+                { value: 'goals-matrix', label: 'Goals: Resource Matrix' },
+                { value: 'goals-odyssey', label: 'Goals: Odyssey Paths' }
               ]
             }
+          })
+          .addTextInput({
+            path: 'northStar',
+            name: 'Goals tagline',
+            defaultValue: ''
           })
           .addNumberInput({
             path: 'productivityGoal',
