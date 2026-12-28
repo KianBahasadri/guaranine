@@ -805,7 +805,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.9.0"
+        "version": "0.9.1"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -813,7 +813,7 @@ data:
       }
     }
   module.js: |
-    define(['react', '@grafana/data'], function (React, grafanaData) {
+    define(['react', 'react-dom', '@grafana/data'], function (React, ReactDOM, grafanaData) {
       'use strict';
 
       var h = React.createElement;
@@ -2116,13 +2116,13 @@ data:
                 var badgeColor = isDanger ? t.danger : (isCaution ? t.caution : t.muted);
                 var ageStr = fmtRelAge(ev.ts);
                 var rows = [
-                  { label: 'Time', value: fmtTimeShort(ev.ts) + ' (' + ageStr + ' ago)' }
+                  { label: 'Time', value: fmtTimeShort(ev.ts) + ' (' + ageStr + ')' }
                 ];
                 if (ev.meta) {
                   rows.push({ label: 'Scope', value: ev.meta });
                 }
                 rows.push({ label: 'Severity', value: isDanger ? 'Critical' : (isCaution ? 'Caution' : 'Info') });
-                var eh = hoverApi.health(ev.subject, ev.category, rows, ev.detail, ev.severity);
+                var eh = hoverApi.event(ev.subject, ev.category, rows, ev.detail, ev.severity);
 
                 return h('div', {
                   key: ev.ts + '-' + idx,
@@ -3457,34 +3457,82 @@ data:
         }
         var t = getTokens(light);
         var offset = 12;
-        var cardW = Math.min(280, Math.max(180, panelW - 12));
+        var canPortal = ReactDOM && typeof ReactDOM.createPortal === 'function' && typeof document !== 'undefined' && !!document.body;
         var estH = tooltip.kind === 'list' ? 240 : (tooltip.kind === 'health' ? 165 : (tooltip.kind === 'pod' ? 235 : 255));
-        var left = (tooltip.x + offset + cardW <= panelW - 6)
-          ? (tooltip.x + offset)
-          : (tooltip.x - cardW - offset);
-        left = Math.max(6, Math.min(Math.max(6, panelW - cardW - 6), left));
-        var top = (tooltip.y + offset + estH <= panelH - 6)
-          ? (tooltip.y + offset)
-          : (tooltip.y - estH - offset);
-        top = Math.max(6, Math.min(Math.max(6, panelH - estH - 6), top));
+        var cardW;
+        var left;
+        var top;
+        var cardStyle;
 
-        var cardStyle = {
-          position: 'absolute',
-          left: left + 'px',
-          top: top + 'px',
-          width: cardW + 'px',
-          boxSizing: 'border-box',
-          pointerEvents: 'none',
-          zIndex: 9999,
-          background: t.surfaceRaised,
-          border: '1px solid ' + t.lineStrong,
-          borderRadius: '4px',
-          boxShadow: t.shadowLarge,
-          padding: '12px',
-          color: t.ink,
-          fontSize: '12px',
-          fontFamily: UI_FONT
-        };
+        if (canPortal) {
+          var vw = window.innerWidth || 1280;
+          var vh = window.innerHeight || 720;
+          cardW = Math.min(280, Math.max(200, vw - 16));
+          if (tooltip.anchor === 'outside-panel' && tooltip.panelRect) {
+            var pr = tooltip.panelRect;
+            left = (pr.right + 8 + cardW <= vw - 8)
+              ? (pr.right + 8)
+              : (pr.left - cardW - 8);
+            left = Math.max(8, Math.min(Math.max(8, vw - cardW - 8), left));
+            var anchorTop = (typeof tooltip.rowTop === 'number') ? tooltip.rowTop : pr.top;
+            top = Math.max(8, Math.min(Math.max(8, vh - estH - 8), anchorTop));
+          } else {
+            var cx = typeof tooltip.clientX === 'number' ? tooltip.clientX : 0;
+            var cy = typeof tooltip.clientY === 'number' ? tooltip.clientY : 0;
+            left = (cx + offset + cardW <= vw - 8) ? (cx + offset) : (cx - cardW - offset);
+            left = Math.max(8, Math.min(Math.max(8, vw - cardW - 8), left));
+            top = (cy + offset + estH <= vh - 8) ? (cy + offset) : (cy - estH - offset);
+            top = Math.max(8, Math.min(Math.max(8, vh - estH - 8), top));
+          }
+          cardStyle = {
+            position: 'fixed',
+            left: left + 'px',
+            top: top + 'px',
+            width: cardW + 'px',
+            boxSizing: 'border-box',
+            pointerEvents: 'none',
+            zIndex: 99999,
+            background: t.surfaceRaised,
+            border: '1px solid ' + t.lineStrong,
+            borderRadius: '4px',
+            boxShadow: t.shadowLarge,
+            padding: '12px',
+            color: t.ink,
+            fontSize: '12px',
+            fontFamily: UI_FONT
+          };
+        } else {
+          cardW = Math.min(280, Math.max(180, panelW - 12));
+          left = (tooltip.x + offset + cardW <= panelW - 6)
+            ? (tooltip.x + offset)
+            : (tooltip.x - cardW - offset);
+          left = Math.max(6, Math.min(Math.max(6, panelW - cardW - 6), left));
+          top = (tooltip.y + offset + estH <= panelH - 6)
+            ? (tooltip.y + offset)
+            : (tooltip.y - estH - offset);
+          top = Math.max(6, Math.min(Math.max(6, panelH - estH - 6), top));
+          cardStyle = {
+            position: 'absolute',
+            left: left + 'px',
+            top: top + 'px',
+            width: cardW + 'px',
+            boxSizing: 'border-box',
+            pointerEvents: 'none',
+            zIndex: 9999,
+            background: t.surfaceRaised,
+            border: '1px solid ' + t.lineStrong,
+            borderRadius: '4px',
+            boxShadow: t.shadowLarge,
+            padding: '12px',
+            color: t.ink,
+            fontSize: '12px',
+            fontFamily: UI_FONT
+          };
+        }
+
+        function finish(node) {
+          return canPortal ? ReactDOM.createPortal(node, document.body) : node;
+        }
 
         if (tooltip.kind === 'list') {
           var listSev = tooltip.severity || 'nominal';
@@ -3492,7 +3540,7 @@ data:
           var listBadgeColor = listSev === 'danger' ? t.danger : (listSev === 'caution' ? t.caution : t.muted);
           var listBadgeRadius = listSev === 'danger' ? '0px' : (listSev === 'caution' ? '4px' : '9999px');
           var listItems = tooltip.items || [];
-          return h('div', { style: cardStyle },
+          return finish(h('div', { style: cardStyle },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', paddingBottom: '6px', borderBottom: '1px solid ' + t.line } },
               h('span', { style: { fontSize: '13px', fontWeight: 600, color: t.inkStrong } }, tooltip.title),
               renderStatusBadge(String(listItems.length), listBadgeBg, listBadgeColor, listBadgeRadius)
@@ -3505,7 +3553,7 @@ data:
                   listItems.length > 14 ? h('div', { style: { fontSize: '10px', color: t.faint, marginTop: '2px', fontFamily: MONO_FONT } }, '+' + (listItems.length - 14) + ' more') : null
                 )
               : h('div', { style: { fontSize: '11px', color: t.muted } }, tooltip.emptyText || 'None')
-          );
+          ));
         }
 
         if (tooltip.kind === 'health') {
@@ -3514,7 +3562,7 @@ data:
           var hBg = hSev === 'danger' ? t.dangerSoft : (hSev === 'caution' ? t.cautionSoft : t.surface);
           var hColor = hSev === 'danger' ? t.danger : (hSev === 'caution' ? t.caution : t.muted);
           var hRadius = hSev === 'danger' ? '0px' : (hSev === 'caution' ? '4px' : '9999px');
-          return h('div', { style: cardStyle },
+          return finish(h('div', { style: cardStyle },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', paddingBottom: '6px', borderBottom: '1px solid ' + t.line } },
               h('span', { style: { fontSize: '12.5px', fontWeight: 600, color: t.inkStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }, tooltip.title),
               tooltip.badge ? renderStatusBadge(tooltip.badge, hBg, hColor, hRadius) : null
@@ -3525,7 +3573,7 @@ data:
               })
             ),
             tooltip.note ? h('div', { style: { fontSize: '10.5px', color: t.muted, marginTop: '6px', paddingTop: '5px', borderTop: '1px solid ' + t.line, lineHeight: 1.35 } }, tooltip.note) : null
-          );
+          ));
         }
 
         var node = tooltip.node;
@@ -3547,7 +3595,7 @@ data:
             statusRadius = '4px';
           }
 
-          return h('div', { style: cardStyle },
+          return finish(h('div', { style: cardStyle },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' } },
               h('span', {
                 style: { fontSize: '13px', fontWeight: 600, color: t.inkStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }
@@ -3576,7 +3624,7 @@ data:
               renderTooltipRow('Network', fmtRate(pod.netBps), t.ink, false, true, t.muted),
               renderTooltipRow('Restarts', String(pod.restarts), pod.restarts > 0 ? t.caution : t.muted, pod.restarts > 0, true, t.muted)
             )
-          );
+          ));
         }
 
         var theme = hostTheme(node, light);
@@ -3604,7 +3652,7 @@ data:
           }
         }
 
-        return h('div', { style: cardStyle },
+        return finish(h('div', { style: cardStyle },
           h('div', {
             style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px solid ' + t.line }
           },
@@ -3627,7 +3675,7 @@ data:
             renderTooltipRow('Pod RAM', totalMem > 0 ? fmtBytes(totalMem) : '\u2014', t.ink, false, true, t.muted),
             renderTooltipRow('Restarts', String(totalRestarts), totalRestarts > 0 ? t.caution : t.muted, totalRestarts > 0, true, t.muted)
           )
-        );
+        ));
       }
 
       function ClusterCardsPanel(props) {
@@ -3659,12 +3707,12 @@ data:
               onMouseEnter: function (e) {
                 e.stopPropagation();
                 var pt = relPos(e);
-                setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y });
+                setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseMove: function (e) {
                 e.stopPropagation();
                 var pt = relPos(e);
-                setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y });
+                setTooltip({ kind: 'pod', node: node, pod: pod, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseLeave: function () { setTooltip(null); }
             };
@@ -3673,11 +3721,11 @@ data:
             return {
               onMouseEnter: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y });
+                setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseMove: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y });
+                setTooltip({ kind: 'node', node: node, pod: null, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseLeave: function () { setTooltip(null); }
             };
@@ -3686,11 +3734,11 @@ data:
             return {
               onMouseEnter: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'list', title: title, severity: severity, items: items, emptyText: emptyText, x: pt.x, y: pt.y });
+                setTooltip({ kind: 'list', title: title, severity: severity, items: items, emptyText: emptyText, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseMove: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'list', title: title, severity: severity, items: items, emptyText: emptyText, x: pt.x, y: pt.y });
+                setTooltip({ kind: 'list', title: title, severity: severity, items: items, emptyText: emptyText, x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseLeave: function () { setTooltip(null); }
             };
@@ -3699,12 +3747,39 @@ data:
             return {
               onMouseEnter: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: severity || 'nominal', x: pt.x, y: pt.y });
+                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: severity || 'nominal', x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
               onMouseMove: function (e) {
                 var pt = relPos(e);
-                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: severity || 'nominal', x: pt.x, y: pt.y });
+                setTooltip({ kind: 'health', title: title, badge: badge, rows: rows, note: note, severity: severity || 'nominal', x: pt.x, y: pt.y, clientX: e.clientX, clientY: e.clientY });
               },
+              onMouseLeave: function () { setTooltip(null); }
+            };
+          },
+          event: function (title, badge, rows, note, severity) {
+            function update(e) {
+              var pt = relPos(e);
+              var pRect = rootRef.current ? rootRef.current.getBoundingClientRect() : null;
+              var rTop = e.currentTarget ? e.currentTarget.getBoundingClientRect().top : e.clientY;
+              setTooltip({
+                kind: 'health',
+                anchor: 'outside-panel',
+                panelRect: pRect,
+                rowTop: rTop,
+                title: title,
+                badge: badge,
+                rows: rows,
+                note: note,
+                severity: severity || 'nominal',
+                x: pt.x,
+                y: pt.y,
+                clientX: e.clientX,
+                clientY: e.clientY
+              });
+            }
+            return {
+              onMouseEnter: update,
+              onMouseMove: update,
               onMouseLeave: function () { setTooltip(null); }
             };
           }
