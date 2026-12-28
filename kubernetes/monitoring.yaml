@@ -392,7 +392,7 @@ data:
       "links": [{"title": "Dashboards", "type": "dashboards", "tags": ["guaranine"], "asDropdown": false, "keepTime": true}],
       "panels": [
         {
-          "id": 1, "type": "guaranine-cluster-cards", "title": "Cluster Fleet",
+          "id": 1, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
           "gridPos": {"x": 0, "y": 0, "w": 24, "h": 16},
           "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
@@ -795,8 +795,8 @@ data:
       "name": "Guaranine Cluster Fleet",
       "id": "guaranine-cluster-cards",
       "info": {
-        "description": "Zero-waste treemap of hosts with nested pod honeycombs",
-        "version": "0.2.0"
+        "description": "Zero-waste nested treemap of hosts and pods",
+        "version": "0.3.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -808,7 +808,6 @@ data:
       'use strict';
 
       var h = React.createElement;
-      var SQRT3 = Math.sqrt(3);
       var SYSTEM_POD_PREFIXES = ['battery-status', 'kairos-node-labeler'];
       var UI_FONT = '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       var MONO_FONT = '"IBM Plex Mono", Consolas, monospace';
@@ -906,13 +905,6 @@ data:
 
       function shortHostName(name) {
         return name ? name.replace('guaranine-controlplane', 'controlplane') : '';
-      }
-
-      function clipLabel(text, maxLen) {
-        if (!text) {
-          return '';
-        }
-        return text.length <= maxLen ? text : (text.slice(0, maxLen - 1) + '\u2026');
       }
 
       function fmtBytes(bytes) {
@@ -1199,10 +1191,9 @@ data:
         if (hostOffline || pod.phase === 'Failed' || pod.phase === 'Unknown') {
           return {
             severity: 'danger',
-            cornerRatio: 0,
+            radius: '0px',
             fill: t.dangerSoft,
-            stroke: t.danger,
-            strokeWidth: 1.5,
+            border: t.danger,
             text: t.danger,
             subText: t.danger,
             sub: pod.restarts > 0 ? ('\u21bb' + pod.restarts) : 'DOWN',
@@ -1212,10 +1203,9 @@ data:
         if (pod.phase === 'Pending' || pod.restarts > 0) {
           return {
             severity: 'caution',
-            cornerRatio: 0.05,
+            radius: '4px',
             fill: t.cautionSoft,
-            stroke: t.caution,
-            strokeWidth: 1.5,
+            border: t.caution,
             text: t.caution,
             subText: t.caution,
             sub: pod.restarts > 0 ? ('\u21bb' + pod.restarts + (memText ? ' ' + memText : '')) : 'PEND',
@@ -1225,137 +1215,25 @@ data:
         if (dimSystem && pod.system) {
           return {
             severity: 'nominal',
-            cornerRatio: 0.12,
+            radius: '6px',
             fill: 'transparent',
-            stroke: t.line,
-            strokeWidth: 1,
+            border: t.line,
             text: t.faint,
             subText: t.faint,
             sub: memText || 'sys',
-            opacity: 0.72
+            opacity: 0.68
           };
         }
         return {
           severity: 'nominal',
-          cornerRatio: 0.12,
+          radius: '6px',
           fill: t.surfaceRaised,
-          stroke: t.line,
-          strokeWidth: 1,
+          border: t.line,
           text: t.ink,
           subText: t.muted,
           sub: memText || 'ok',
           opacity: 1
         };
-      }
-
-      function roundedHexPath(cx, cy, r, cornerRadius) {
-        var verts = [];
-        for (var i = 0; i < 6; i++) {
-          var angle = (Math.PI / 180) * (60 * i - 30);
-          verts.push({ x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) });
-        }
-        if (!cornerRadius || cornerRadius <= 0.1 || r <= 0) {
-          var sharp = [];
-          for (var s = 0; s < 6; s++) {
-            sharp.push((s === 0 ? 'M' : 'L') + verts[s].x.toFixed(2) + ',' + verts[s].y.toFixed(2));
-          }
-          return sharp.join(' ') + ' Z';
-        }
-        var cr = Math.min(cornerRadius, r * 0.42);
-        var d = [];
-        for (var j = 0; j < 6; j++) {
-          var prev = verts[(j + 5) % 6];
-          var curr = verts[j];
-          var next = verts[(j + 1) % 6];
-          var pInX = curr.x + cr * ((prev.x - curr.x) / r);
-          var pInY = curr.y + cr * ((prev.y - curr.y) / r);
-          var pOutX = curr.x + cr * ((next.x - curr.x) / r);
-          var pOutY = curr.y + cr * ((next.y - curr.y) / r);
-          d.push((j === 0 ? 'M' : 'L') + pInX.toFixed(2) + ',' + pInY.toFixed(2));
-          d.push('Q' + curr.x.toFixed(2) + ',' + curr.y.toFixed(2) + ' ' + pOutX.toFixed(2) + ',' + pOutY.toFixed(2));
-        }
-        return d.join(' ') + ' Z';
-      }
-
-      function hexGridMetrics(count, cols, r, gap) {
-        var rows = Math.ceil(count / cols);
-        var hexW = SQRT3 * r;
-        var stepX = hexW + gap;
-        var stepY = 1.5 * r + gap * 0.866;
-        var maxRight = 0;
-        for (var rowIdx = 0; rowIdx < rows; rowIdx++) {
-          var nInRow = Math.min(cols, count - rowIdx * cols);
-          var offset = (rowIdx % 2 === 1 && rows > 1) ? stepX * 0.5 : 0;
-          var right = offset + (nInRow - 1) * stepX + hexW;
-          if (right > maxRight) {
-            maxRight = right;
-          }
-        }
-        return {
-          rows: rows,
-          stepX: stepX,
-          stepY: stepY,
-          totalW: maxRight,
-          totalH: (rows - 1) * stepY + 2 * r
-        };
-      }
-
-      function bestHexLayout(count, availW, availH, minGap, gapRatio, maxColsLimit) {
-        if (count <= 0 || availW <= 4 || availH <= 4) {
-          return { cols: 1, rows: 1, r: 0, gap: 0, stepX: 0, stepY: 0, startX: 0, startY: 0 };
-        }
-        var limit = Math.min(count, maxColsLimit || 14);
-        var best = null;
-
-        for (var cols = 1; cols <= limit; cols++) {
-          var rows = Math.ceil(count / cols);
-          var wCoeff = 0;
-          var wGapCoeff = 0;
-          for (var rowIdx = 0; rowIdx < rows; rowIdx++) {
-            var nInRow = Math.min(cols, count - rowIdx * cols);
-            var stagger = (rowIdx % 2 === 1 && rows > 1) ? 0.5 : 0;
-            var rc = (stagger + nInRow) * SQRT3;
-            var gc = stagger + Math.max(0, nInRow - 1);
-            if (rc > wCoeff) {
-              wCoeff = rc;
-              wGapCoeff = gc;
-            }
-          }
-          var hCoeff = (rows - 1) * 1.5 + 2;
-          var hGapCoeff = (rows - 1) * 0.866;
-
-          var rEst = Math.min(
-            availW / (wCoeff + wGapCoeff * gapRatio),
-            availH / (hCoeff + hGapCoeff * gapRatio)
-          );
-          if (rEst <= 0) {
-            continue;
-          }
-          var gap = Math.max(minGap, rEst * gapRatio);
-          var r = Math.min(
-            (availW - wGapCoeff * gap) / wCoeff,
-            (availH - hGapCoeff * gap) / hCoeff
-          );
-          if (r <= 0) {
-            continue;
-          }
-
-          if (!best || r > best.r) {
-            var m = hexGridMetrics(count, cols, r, gap);
-            best = {
-              cols: cols,
-              rows: m.rows,
-              r: r,
-              gap: gap,
-              stepX: m.stepX,
-              stepY: m.stepY,
-              startX: (availW - m.totalW) / 2 + (SQRT3 * r) / 2,
-              startY: (availH - m.totalH) / 2 + r
-            };
-          }
-        }
-
-        return best || { cols: 1, rows: 1, r: 0, gap: 0, stepX: 0, stepY: 0, startX: 0, startY: 0 };
       }
 
       function worstAspect(row, sideLen) {
@@ -1398,7 +1276,7 @@ data:
         var items = weightedItems.slice().sort(function (a, b) {
           return b.value - a.value;
         }).map(function (it) {
-          return { node: it.node, area: (it.value / totalVal) * totalArea };
+          return { item: it.item, area: (it.value / totalVal) * totalArea };
         });
 
         var rects = [];
@@ -1419,7 +1297,7 @@ data:
             var cy = ry;
             for (var k1 = 0; k1 < rItems.length; k1++) {
               var itemH = colW > 0 ? rItems[k1].area / colW : 0;
-              rects.push({ node: rItems[k1].node, x: rx, y: cy, w: colW, h: itemH });
+              rects.push({ item: rItems[k1].item, x: rx, y: cy, w: colW, h: itemH });
               cy += itemH;
             }
             rx += colW;
@@ -1429,7 +1307,7 @@ data:
             var cx = rx;
             for (var k2 = 0; k2 < rItems.length; k2++) {
               var itemW = rowH > 0 ? rItems[k2].area / rowH : 0;
-              rects.push({ node: rItems[k2].node, x: cx, y: ry, w: itemW, h: rowH });
+              rects.push({ item: rItems[k2].item, x: cx, y: ry, w: itemW, h: rowH });
               cx += itemW;
             }
             ry += rowH;
@@ -1492,89 +1370,86 @@ data:
         );
       }
 
-      function renderPodHexGroup(node, pod, idx, layout, pt, isHovered, hoverApi, light) {
+      function renderPodBox(node, podRect, pt, isHovered, hoverApi, light) {
         var t = getTokens(light);
-        var row = Math.floor(idx / layout.cols);
-        var col = idx % layout.cols;
-        var offsetX = (row % 2 === 1 && layout.rows > 1) ? layout.stepX * 0.5 : 0;
-        var cx = layout.startX + col * layout.stepX + offsetX;
-        var cy = layout.startY + row * layout.stepY;
-        var r = layout.r;
-
-        var showTwoLines = r >= 22;
-        var showOneLine = r >= 12.5 && !showTwoLines;
-        var maxChars = Math.max(4, Math.floor((r * SQRT3 * 0.88) / (Math.max(6.5, r * 0.28) * 0.58)));
-        var nameFs = Math.max(6.5, Math.min(11, r * 0.28));
-        var subFs = Math.max(6, Math.min(9.5, r * 0.24));
-
+        var pod = podRect.item;
+        var gutter = 4;
+        var pw = Math.max(0, podRect.w - gutter);
+        var ph = Math.max(0, podRect.h - gutter);
         var isNominal = pt.severity === 'nominal';
-        var fill = (isHovered && isNominal) ? t.actionPrimary : pt.fill;
-        var stroke = isHovered ? (isNominal ? t.lineStrong : pt.stroke) : pt.stroke;
-        var strokeWidth = isHovered ? (isNominal ? 1.75 : 2.25) : pt.strokeWidth;
-        var nameFill = (isHovered && isNominal) ? t.inkStrong : pt.text;
-        var subFill = (isHovered && isNominal) ? t.ink : (pt.subText || pt.text);
+        var bg = (isHovered && isNominal) ? t.actionPrimary : pt.fill;
+        var borderColor = isHovered ? (isNominal ? t.lineStrong : pt.border) : pt.border;
+        var nameColor = (isHovered && isNominal) ? t.inkStrong : pt.text;
+        var subColor = (isHovered && isNominal) ? t.ink : pt.subText;
 
-        var children = [
-          h('path', {
-            d: roundedHexPath(cx, cy, r, r * (pt.cornerRatio || 0)),
-            fill: fill,
-            stroke: stroke,
-            strokeWidth: strokeWidth,
-            strokeLinejoin: pt.severity === 'danger' ? 'miter' : 'round',
-            style: { transition: 'fill 100ms ease, stroke 100ms ease' }
-          })
-        ];
-
-        if (showTwoLines) {
-          children.push(h('text', {
-            x: cx,
-            y: cy - r * 0.14,
-            textAnchor: 'middle',
-            dominantBaseline: 'middle',
-            fill: nameFill,
-            fontSize: nameFs.toFixed(1) + 'px',
-            fontWeight: '600',
-            fontFamily: UI_FONT,
-            style: { pointerEvents: 'none' }
-          }, clipLabel(pod.shortName, maxChars)));
-          children.push(h('text', {
-            x: cx,
-            y: cy + r * 0.28,
-            textAnchor: 'middle',
-            dominantBaseline: 'middle',
-            fill: subFill,
-            fontSize: subFs.toFixed(1) + 'px',
-            fontFamily: MONO_FONT,
-            style: { pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' }
-          }, clipLabel(pt.sub, maxChars)));
-        } else if (showOneLine) {
-          children.push(h('text', {
-            x: cx,
-            y: cy + 0.5,
-            textAnchor: 'middle',
-            dominantBaseline: 'middle',
-            fill: nameFill,
-            fontSize: Math.max(6, Math.min(8.5, r * 0.42)).toFixed(1) + 'px',
-            fontWeight: '600',
-            fontFamily: UI_FONT,
-            style: { pointerEvents: 'none' }
-          }, clipLabel(pod.shortName, Math.max(3, Math.floor(r * 0.34)))));
-        }
+        var showTwoLines = ph >= 34 && pw >= 44;
+        var showOneLine = !showTwoLines && ph >= 20 && pw >= 34;
+        var nameFs = Math.max(10.5, Math.min(13.5, Math.min(pw * 0.085, ph * 0.24)));
+        var subFs = Math.max(9.5, Math.min(11.5, nameFs - 1.5));
 
         var handlers = hoverApi.pod(node, pod);
-        return h('g', {
+        return h('div', {
           key: pod.namespace + '/' + pod.name,
-          style: { opacity: isHovered ? 1 : pt.opacity, cursor: 'pointer' },
           onMouseEnter: handlers.onMouseEnter,
           onMouseMove: handlers.onMouseMove,
-          onMouseLeave: handlers.onMouseLeave
-        }, children);
+          onMouseLeave: handlers.onMouseLeave,
+          style: {
+            position: 'absolute',
+            left: (podRect.x + gutter * 0.5) + 'px',
+            top: (podRect.y + gutter * 0.5) + 'px',
+            width: pw + 'px',
+            height: ph + 'px',
+            boxSizing: 'border-box',
+            background: bg,
+            border: '1px solid ' + borderColor,
+            outline: (isHovered && !isNominal) ? ('1px solid ' + pt.border) : 'none',
+            outlineOffset: '-1px',
+            borderRadius: pt.radius,
+            opacity: isHovered ? 1 : pt.opacity,
+            cursor: 'pointer',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '2px',
+            padding: '3px 6px',
+            overflow: 'hidden',
+            transition: 'background-color 100ms ease, border-color 100ms ease'
+          }
+        },
+          (showTwoLines || showOneLine) ? h('div', {
+            style: {
+              maxWidth: '100%',
+              fontSize: (showTwoLines ? nameFs : 10).toFixed(1) + 'px',
+              fontWeight: 600,
+              fontFamily: UI_FONT,
+              color: nameColor,
+              lineHeight: 1.15,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis'
+            }
+          }, pod.shortName) : null,
+          showTwoLines ? h('div', {
+            style: {
+              maxWidth: '100%',
+              fontSize: subFs.toFixed(1) + 'px',
+              fontFamily: MONO_FONT,
+              fontVariantNumeric: 'tabular-nums',
+              color: subColor,
+              lineHeight: 1.15,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis'
+            }
+          }, pt.sub) : null
+        );
       }
 
       function renderClusterTreemap(nodes, dimSystem, width, height, hoverApi, hovered, light) {
         var t = getTokens(light);
         var weighted = nodes.map(function (node) {
-          return { node: node, value: Math.max(2.5, node.pods.length + 1) };
+          return { item: node, value: Math.max(2.5, node.pods.length + 1) };
         });
         var rects = squarify(weighted, 0, 0, width, height);
         var gutter = 4;
@@ -1583,13 +1458,16 @@ data:
         return h('div', {
           style: { position: 'relative', width: width + 'px', height: height + 'px', overflow: 'hidden' }
         }, rects.map(function (rect) {
-          var node = rect.node;
+          var node = rect.item;
           var theme = hostTheme(node, light);
           var tileW = Math.max(0, rect.w - gutter);
           var tileH = Math.max(0, rect.h - gutter);
           var innerW = Math.max(0, tileW - 8);
           var innerH = Math.max(0, tileH - headerH - 8);
-          var layout = bestHexLayout(node.pods.length, innerW, innerH, 2, 0.1, 14);
+          var podRects = squarify(
+            node.pods.map(function (p) { return { item: p, value: 1 }; }),
+            0, 0, innerW, innerH
+          );
           var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
           var nh = hoverApi.node(node);
           var showMetrics = tileW >= 220;
@@ -1693,21 +1571,33 @@ data:
               )
             ),
             h('div', {
-              style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', overflow: 'hidden' }
+              style: {
+                position: 'relative',
+                flex: 1,
+                margin: '4px',
+                overflow: 'hidden'
+              }
             }, node.pods.length > 0 && innerW > 8 && innerH > 8
-              ? h('svg', {
-                  width: innerW,
-                  height: innerH,
-                  viewBox: '0 0 ' + innerW + ' ' + innerH,
-                  style: { display: 'block' }
-                }, node.pods.map(function (pod, idx) {
+              ? podRects.map(function (pr) {
+                  var pod = pr.item;
                   var pt = podTheme(pod, dimSystem, theme.offline, light);
                   var isPodHovered = hovered && hovered.kind === 'pod' &&
                     hovered.node.name === node.name && hovered.pod &&
                     hovered.pod.namespace === pod.namespace && hovered.pod.name === pod.name;
-                  return renderPodHexGroup(node, pod, idx, layout, pt, isPodHovered, hoverApi, light);
-                }))
-              : h('span', { style: { fontSize: '10.5px', color: t.muted, fontStyle: 'italic' } }, theme.offline ? 'Offline' : 'No pods'))
+                  return renderPodBox(node, pr, pt, isPodHovered, hoverApi, light);
+                })
+              : h('div', {
+                  style: {
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '10.5px',
+                    color: t.muted,
+                    fontStyle: 'italic'
+                  }
+                }, theme.offline ? 'Offline' : 'No pods'))
           );
         }));
       }

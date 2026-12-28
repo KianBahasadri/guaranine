@@ -84,6 +84,8 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(len(overview['panels']), 1)
         fleet_panel = overview['panels'][0]
         self.assertEqual(fleet_panel['type'], 'guaranine-cluster-cards')
+        self.assertEqual(fleet_panel['title'], '')
+        self.assertIs(fleet_panel['transparent'], True)
         self.assertEqual(
             [target['refId'] for target in fleet_panel['targets']],
             ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
