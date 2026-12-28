@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.12.0"
+        "version": "0.13.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4655,9 +4655,54 @@ data:
         });
       }
 
-      // Unified Cluster Fleet + Tailscale Topology Mesh:
-      // Host nodes ARE the real Cluster Fleet cards (with nested 4-bar pod boxes),
-      // wired directly to the Public Edge / Tailscale Mesh / grafana-pi bus above.
+      // Standard 24x24 Lucide icons (Design Guide: 2px stroke, round caps/joins, aria-hidden)
+      function renderLucideIcon(name, size) {
+        var sz = size || 14;
+        var svgProps = {
+          viewBox: '0 0 24 24',
+          width: sz,
+          height: sz,
+          stroke: 'currentColor',
+          strokeWidth: 2,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          fill: 'none',
+          'aria-hidden': 'true',
+          focusable: 'false',
+          style: { display: 'block', flexShrink: 0 }
+        };
+        if (name === 'globe') {
+          return h('svg', svgProps,
+            h('circle', { cx: 12, cy: 12, r: 10 }),
+            h('path', { d: 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20' }),
+            h('path', { d: 'M2 12h20' })
+          );
+        }
+        if (name === 'cloud') {
+          return h('svg', svgProps,
+            h('path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z' })
+          );
+        }
+        if (name === 'shield') {
+          return h('svg', svgProps,
+            h('path', { d: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z' })
+          );
+        }
+        if (name === 'monitor') {
+          return h('svg', svgProps,
+            h('rect', { width: 20, height: 14, x: 2, y: 3, rx: 2 }),
+            h('line', { x1: 8, x2: 16, y1: 21, y2: 21 }),
+            h('line', { x1: 12, x2: 12, y1: 17, y2: 21 })
+          );
+        }
+        return null;
+      }
+
+      // Unified Cluster Fleet + Tailscale Topology Mesh with Trust Boundary:
+      // Band 1: Public Edge (pill + Globe) -> Cloud · OVH BHS5 (dashed zone + controlplane card)
+      //         -> Tailscale Mesh (chamfered hexagon + Shield) -> grafana-pi (pill + Monitor)
+      // Band 2: Full-width dashed Trust Boundary dividing Public/Cloud/Tailnet from Home Compute
+      // Band 3: Home Compute worker row (real Cluster Fleet cards with nested 4-bar pod boxes)
       function renderNetTopologyPanel(series, width, height, hoverApi, hovered, options, light) {
         var t = getTokens(light);
         var dimSystem = options.dimSystemPods !== false;
@@ -4669,14 +4714,21 @@ data:
           }, 'No node metrics returned yet.');
         }
 
-        // Place controlplane first (leftmost) so Public Edge drops straight down with zero crossings
-        var nodes = rawNodes.slice().sort(function (a, b) {
-          var aCtrl = shortHostName(a.name) === 'controlplane';
-          var bCtrl = shortHostName(b.name) === 'controlplane';
-          if (aCtrl !== bCtrl) { return aCtrl ? -1 : 1; }
+        // Separate cloud controlplane from home compute workers
+        var controlplaneNode = null;
+        var homeNodes = [];
+        for (var rn = 0; rn < rawNodes.length; rn++) {
+          if (!controlplaneNode && shortHostName(rawNodes[rn].name) === 'controlplane') {
+            controlplaneNode = rawNodes[rn];
+          } else {
+            homeNodes.push(rawNodes[rn]);
+          }
+        }
+        homeNodes.sort(function (a, b) {
           if (a.ready !== b.ready) { return a.ready ? -1 : 1; }
           return a.name.localeCompare(b.name);
         });
+        var allNodes = (controlplaneNode ? [controlplaneNode] : []).concat(homeNodes);
 
         // Extra topology targets R..V
         var exposedSvcs = [];
@@ -4713,51 +4765,162 @@ data:
           }
         }
 
-        var totalPeers = nodes.length + (piUp !== null ? 1 : 0);
-        var onlinePeers = nodes.filter(function (n) { return n.ready !== false; }).length + (piUp === true ? 1 : 0);
+        var totalPeers = allNodes.length + (piUp !== null ? 1 : 0);
+        var onlinePeers = allNodes.filter(function (n) { return n.ready !== false; }).length + (piUp === true ? 1 : 0);
         var offlinePeers = totalPeers - onlinePeers;
         var meshSev = offlinePeers > 0 ? 'danger' : (totalDrops > 0 ? 'caution' : 'nominal');
         var meshSt = sevStyle(meshSev, t);
         var meshLabel = offlinePeers > 0 ? (offlinePeers + ' offline') : (onlinePeers + '/' + totalPeers + ' online');
 
-        // Compute proportional single-row geometry for host blocks (minimum floor so headers stay legible)
+        var maxBps = Math.max(1024, ctrlIf.ts0Bps, ctrlIf.ens3Bps);
+        for (var mb = 0; mb < allNodes.length; mb++) {
+          var nb = allNodes[mb].netIoBps || 0;
+          if (nb > maxBps) { maxBps = nb; }
+        }
+
+        // Shared real Cluster Fleet host card renderer (reused for Cloud controlplane & Home workers)
+        function renderTopoHostCard(node, x, y, tileW, tileH, compact) {
+          var theme = hostTheme(node, light);
+          var hdrH = compact ? 24 : 28;
+          var pad = compact ? 3 : 4;
+          var innerW = Math.max(0, tileW - pad * 2);
+          var innerH = Math.max(0, tileH - hdrH - pad * 2);
+          var podRects = squarify(
+            node.pods.map(function (p) { return { item: p, value: 1 }; }),
+            0, 0, innerW, innerH, compact ? 2.4 : 3.2
+          );
+          var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
+          var nh = hoverApi.node(node);
+          var shortName = shortHostName(node.name);
+          var displayName = (tileW < 140 && shortName === 'controlplane') ? 'ctrl' : shortName;
+
+          return h('div', {
+            key: 'th-' + node.name,
+            onMouseEnter: nh.onMouseEnter,
+            onMouseMove: nh.onMouseMove,
+            onMouseLeave: nh.onMouseLeave,
+            onClick: nh.onClick,
+            style: {
+              position: compact ? 'relative' : 'absolute',
+              left: compact ? undefined : (x + 'px'),
+              top: compact ? undefined : (y + 'px'),
+              width: tileW + 'px',
+              height: tileH + 'px',
+              boxSizing: 'border-box',
+              background: theme.bg,
+              border: '1px solid ' + ((nodeHovered && theme.severity === 'nominal') ? t.lineStrong : theme.border),
+              borderRadius: theme.radius,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              cursor: 'pointer',
+              transition: 'border-color 100ms ease'
+            }
+          },
+            h('div', {
+              style: { height: hdrH + 'px', flexShrink: 0, padding: compact ? '2px 6px 1px 6px' : '4px 7px 2px 7px', display: 'flex', alignItems: 'center', gap: '6px' }
+            },
+              h('span', {
+                style: { fontSize: compact ? '11px' : (tileW < 150 ? '11.5px' : '12.5px'), fontWeight: 700, letterSpacing: '-0.01em', fontFamily: UI_FONT, color: theme.titleColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 }
+              }, displayName),
+              h('div', { style: { flex: '1 1 30px', minWidth: '28px', display: 'flex', alignItems: 'center', gap: '3px' } },
+                renderHostBar(node.cpu, light, theme.offline),
+                renderHostBar(node.mem, light, theme.offline),
+                renderHostBar(node.disk, light, theme.offline),
+                showHostIo ? renderHostBar(node.diskIoPct, light, theme.offline) : null,
+                showHostIo ? renderHostBar(node.netIoPct, light, theme.offline) : null
+              ),
+              theme.label
+                ? h('span', { style: { fontSize: '9px', fontWeight: 600, lineHeight: 1.2, color: theme.badgeColor, background: theme.badgeBg, borderRadius: theme.badgeRadius, padding: '1px 4px', flexShrink: 0 } }, theme.label)
+                : h('span', { style: { fontSize: '9px', fontFamily: MONO_FONT, color: t.muted, background: t.surfaceRaised, borderRadius: '9999px', padding: '1px 5px', flexShrink: 0 } }, String(node.pods.length))
+            ),
+            h('div', { style: { position: 'relative', flex: 1, margin: pad + 'px', overflow: 'hidden' } },
+              node.pods.length > 0 && innerW > 8 && innerH > 8
+                ? podRects.map(function (pr) {
+                    var pod = pr.item;
+                    var pt = podTheme(pod, dimSystem, theme.offline, light);
+                    var isPodHovered = hovered && hovered.kind === 'pod' &&
+                      hovered.node.name === node.name && hovered.pod &&
+                      hovered.pod.namespace === pod.namespace && hovered.pod.name === pod.name;
+                    return renderPodBox(node, pr, pt, isPodHovered, hoverApi, light, theme.offline);
+                  })
+                : h('div', { style: { width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', color: t.faint } }, 'No pods')
+            )
+          );
+        }
+
+        // 3 vertical bands: External/Cloud/Mesh tier | Trust-Boundary bus | Home Compute worker row
+        var topZoneH = Math.max(92, Math.min(116, Math.round(height * 0.30)));
+        var busH = 44;
+        var hostAreaH = Math.max(110, height - topZoneH - busH);
+        var topMidY = topZoneH / 2;
+
+        // Proportional single-row geometry for HOME COMPUTE workers only
         var padX = 0;
         var gutter = 4;
-        var weights = nodes.map(function (n) { return Math.max(2.6, n.pods.length + 1.0); });
+        var weights = homeNodes.map(function (n) { return Math.max(2.6, n.pods.length + 1.0); });
         var totalW = 0;
         for (var wi = 0; wi < weights.length; wi++) { totalW += weights[wi]; }
         var hostSlots = [];
         var curX = padX;
-        for (var ni = 0; ni < nodes.length; ni++) {
+        for (var ni = 0; ni < homeNodes.length; ni++) {
           var sw = (weights[ni] / totalW) * width;
-          hostSlots.push({ node: nodes[ni], x: curX, w: sw, cx: curX + sw / 2 });
+          hostSlots.push({ node: homeNodes[ni], x: curX, w: sw, cx: curX + sw / 2 });
           curX += sw;
         }
 
-        var maxBps = Math.max(1024, ctrlIf.ts0Bps);
-        for (var mb = 0; mb < nodes.length; mb++) {
-          var nb = nodes[mb].netIoBps || 0;
-          if (nb > maxBps) { maxBps = nb; }
+        // Band 1 horizontal layout: Public Edge | Cloud · OVH BHS5 | Tailscale Mesh | grafana-pi
+        var outerPad = 4;
+        var hasPi = piUp !== null;
+        var segCount = hasPi ? 3 : 2;
+        var minGap = 24;
+        var pubW = Math.round(Math.max(138, Math.min(200, width * 0.145)));
+        var cloudW = Math.round(Math.max(240, Math.min(540, width * 0.36)));
+        var hubW = Math.round(Math.max(176, Math.min(232, width * 0.175)));
+        var piW = hasPi ? Math.round(Math.max(124, Math.min(164, width * 0.12))) : 0;
+
+        var sumNodeW = pubW + cloudW + hubW + piW;
+        var availForNodes = Math.max(240, width - outerPad * 2 - segCount * minGap);
+        if (sumNodeW > availForNodes) {
+          var shrink = availForNodes / sumNodeW;
+          pubW = Math.max(96, Math.floor(pubW * shrink));
+          cloudW = Math.max(150, Math.floor(cloudW * shrink));
+          hubW = Math.max(126, Math.floor(hubW * shrink));
+          if (hasPi) { piW = Math.max(88, Math.floor(piW * shrink)); }
+          sumNodeW = pubW + cloudW + hubW + piW;
         }
+        var gapW = Math.max(10, (width - outerPad * 2 - sumNodeW) / segCount);
+        var pubX = outerPad;
+        var cloudX = pubX + pubW + gapW;
+        var hubX = cloudX + cloudW + gapW;
+        var hubCx = hubX + hubW / 2;
+        var piX = hasPi ? (hubX + hubW + gapW) : width;
 
-        var topBarH = 44;
-        var busH = 38;
-        var hostAreaH = Math.max(120, height - topBarH - busH);
-        var headerH = 28;
+        var pillH = 44;
+        var pillTop = Math.round((topZoneH - pillH) / 2);
+        var cloudPadX = 5;
+        var cloudHdrH = 19;
+        var cloudPadB = 5;
+        var cloudH = topZoneH - 2;
+        var hubH = Math.min(topZoneH - 12, 82);
+        var hubTop = Math.round((topZoneH - hubH) / 2);
 
-        var pubW = Math.min(220, Math.max(140, width * 0.18));
-        var hubW = Math.min(260, Math.max(160, width * 0.24));
-        var piW = Math.min(180, Math.max(120, width * 0.14));
-        var pubX = 6;
-        var hubX = (width - hubW) / 2;
-        var piX = width - piW - 6;
-        var cpSlot = hostSlots[0];
+        // True chamfered hexagon points (flat left/right flanks + sharp bottom vertex for wire fan-out)
+        var hexPts = [
+          (hubW * 0.5).toFixed(1) + ',1.5',
+          (hubW - 1.5).toFixed(1) + ',' + (hubH * 0.24).toFixed(1),
+          (hubW - 1.5).toFixed(1) + ',' + (hubH * 0.76).toFixed(1),
+          (hubW * 0.5).toFixed(1) + ',' + (hubH - 1.5).toFixed(1),
+          '1.5,' + (hubH * 0.76).toFixed(1),
+          '1.5,' + (hubH * 0.24).toFixed(1)
+        ].join(' ');
 
         function bezier(x1, y1, x2, y2) {
           var dy = (y2 - y1) * 0.55;
           return 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' C' + x1.toFixed(1) + ',' + (y1 + dy).toFixed(1) + ' ' + x2.toFixed(1) + ',' + (y2 - dy).toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1);
         }
 
+        // Hover/modal descriptors for Band 1 infrastructure nodes
         var pubSev = ingresses.length > 0 ? 'danger' : (exposedSvcs.length > 0 ? 'caution' : 'nominal');
         var pubSt = sevStyle(pubSev, t);
         var pubRows = [
@@ -4772,7 +4935,23 @@ data:
         }));
         var pubH = hoverApi.custom(
           { kind: 'health', title: 'Public Edge', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, note: 'Click for exposed services & firewall note.' },
-          { title: 'Public Edge', subtitle: 'controlplane ens3 & public exposure', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, callout: { label: 'Firewall Policy:', text: 'Host firewalls block direct LAN traffic; private host-to-host connections use Tailscale.', severity: 'nominal' }, items: { heading: 'Exposed Services & Ingresses', entries: pubItems } }
+          { title: 'Public Edge', subtitle: 'External internet boundary (ens3)', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, callout: { label: 'Firewall Policy:', text: 'Host firewalls block direct LAN traffic; private host-to-host connections use Tailscale.', severity: 'nominal' }, items: { heading: 'Exposed Services & Ingresses', entries: pubItems } }
+        );
+
+        var cpOffline = controlplaneNode ? controlplaneNode.ready === false : true;
+        var cpDrops = controlplaneNode ? (nodeDrops[controlplaneNode.name] || 0) : 0;
+        var cpLinkSev = cpOffline ? 'danger' : (cpDrops > 0 ? 'caution' : 'nominal');
+        var cpLinkW = cpOffline ? 1.6 : Math.max(1.4, Math.min(4.5, 1.4 + (ctrlIf.ts0Bps / maxBps) * 3.1));
+        var cpLinkRows = [
+          { label: 'Link', value: 'controlplane (OVH BHS5) \u2194 Tailscale' },
+          { label: 'Interface', value: 'tailscale0' },
+          { label: 'State', value: cpOffline ? 'Offline' : 'Connected' },
+          { label: 'Rate', value: cpOffline ? '\u2014' : fmtRate(ctrlIf.ts0Bps) },
+          { label: 'Drops / Errors', value: cpDrops.toFixed(2) + '/s' }
+        ];
+        var cpLinkH = hoverApi.custom(
+          { kind: 'health', title: 'Cloud \u2194 Tailscale', badge: cpOffline ? 'DOWN' : (cpDrops > 0 ? 'WARN' : 'UP'), severity: cpLinkSev, rows: cpLinkRows, note: 'Encrypted WireGuard uplink from OVH BHS5.' },
+          { title: 'OVH BHS5 \u2194 Tailscale Mesh', subtitle: 'Cloud controlplane tailscale0 tunnel', badge: cpOffline ? 'OFFLINE' : 'CONNECTED', severity: cpLinkSev, rows: cpLinkRows }
         );
 
         var hubRows = [
@@ -4783,7 +4962,25 @@ data:
         ];
         var hubH = hoverApi.custom(
           { kind: 'health', title: 'Tailscale Mesh', badge: meshLabel, severity: meshSev, rows: hubRows, note: 'Click for all peer statuses.' },
-          { title: 'Tailscale Mesh', subtitle: 'Encrypted overlay (tailscale0)', badge: meshLabel, severity: meshSev, rows: hubRows, callout: offlinePeers > 0 ? { label: 'Peer Offline:', text: offlinePeers + ' peer(s) currently unreachable or NotReady.', severity: 'danger' } : null, items: { heading: 'Mesh Peers', entries: nodes.map(function (n) { return { label: n.name, value: n.ready === false ? 'OFFLINE' : fmtRate(n.netIoBps || 0), severity: n.ready === false ? 'danger' : ((nodeDrops[n.name] || 0) > 0 ? 'caution' : 'nominal') }; }) } }
+          {
+            title: 'Tailscale Mesh',
+            subtitle: 'Encrypted overlay (tailscale0)',
+            badge: meshLabel,
+            severity: meshSev,
+            rows: hubRows,
+            callout: offlinePeers > 0 ? { label: 'Peer Offline:', text: offlinePeers + ' peer(s) currently unreachable or NotReady.', severity: 'danger' } : null,
+            items: {
+              heading: 'Mesh Peers (Cloud & Home)',
+              entries: allNodes.map(function (n) {
+                var isCloud = shortHostName(n.name) === 'controlplane';
+                return {
+                  label: n.name + (isCloud ? ' (Cloud \u00b7 OVH BHS5)' : ' (Home)'),
+                  value: n.ready === false ? 'OFFLINE' : fmtRate(n.netIoBps || 0),
+                  severity: n.ready === false ? 'danger' : ((nodeDrops[n.name] || 0) > 0 ? 'caution' : 'nominal')
+                };
+              })
+            }
+          }
         );
 
         var piSev = piUp === false ? 'danger' : 'nominal';
@@ -4794,71 +4991,184 @@ data:
           { title: 'grafana-pi', subtitle: 'Tailnet kiosk client', badge: piUp ? 'UP' : (piUp === false ? 'DOWN' : 'UNK'), severity: piSev, rows: piRows }
         );
 
+        var boundaryY = busH * 0.48;
+        var showWireLabels = gapW >= 44;
+
         return h('div', {
           style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
         },
-          // Top mesh infrastructure bar
+          // Band 1: External / Cloud / Mesh Tier
           h('div', {
-            style: { position: 'relative', height: topBarH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }
+            style: { position: 'relative', height: topZoneH + 'px', flexShrink: 0, overflow: 'visible' }
           },
-            // Horizontal connector behind top nodes (Tailscale <-> grafana-pi)
-            h('svg', { width: width, height: topBarH, viewBox: '0 0 ' + width + ' ' + topBarH, style: { position: 'absolute', inset: 0, pointerEvents: 'none' } },
-              piUp !== null ? h('line', {
-                x1: hubX + hubW, y1: topBarH / 2, x2: piX, y2: topBarH / 2,
-                stroke: piUp ? t.controlSelected : t.danger,
-                strokeWidth: 1.8,
-                strokeDasharray: piUp ? undefined : '5 4',
-                strokeOpacity: 0.72
-              }) : null
-            ),
-            // Public Edge node
-            h('div', {
-              onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick,
-              style: { position: 'relative', zIndex: 1, marginLeft: pubX + 'px', width: pubW + 'px', height: '38px', boxSizing: 'border-box', background: pubSev === 'nominal' ? t.surfaceRaised : pubSt.bg, border: '1px solid ' + pubSt.border, borderRadius: pubSt.radius, padding: '4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }
-            },
-              h('div', { style: { minWidth: 0 } },
-                h('div', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15 } }, 'Public Edge'),
-                h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: pubSev === 'nominal' ? t.muted : pubSt.color, whiteSpace: 'nowrap' } }, 'ens3 ' + fmtRate(ctrlIf.ens3Bps))
-              ),
-              renderStatusBadge(exposedSvcs.length + ' NP \u00b7 ' + ingresses.length + ' Ing', t.surface, pubSev === 'nominal' ? t.muted : pubSt.color, pubSev === 'nominal' ? '9999px' : pubSt.radius)
-            ),
-            // Tailscale Mesh central hub
-            h('div', {
-              onMouseEnter: hubH.onMouseEnter, onMouseMove: hubH.onMouseMove, onMouseLeave: hubH.onMouseLeave, onClick: hubH.onClick,
-              style: { position: 'relative', zIndex: 1, width: hubW + 'px', height: '38px', boxSizing: 'border-box', background: meshSev === 'nominal' ? t.actionPrimary : meshSt.bg, border: '1px solid ' + (meshSev === 'nominal' ? t.lineStrong : meshSt.border), borderRadius: meshSev === 'danger' ? '0px' : '6px', padding: '4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }
-            },
-              h('div', { style: { minWidth: 0 } },
-                h('div', { style: { fontSize: '12px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15 } }, 'Tailscale Mesh'),
-                h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.muted, whiteSpace: 'nowrap' } }, 'tailscale0 ' + fmtRate(ctrlIf.ts0Bps))
-              ),
-              renderStatusBadge(meshLabel, meshSev === 'nominal' ? t.surface : meshSt.bg, meshSev === 'nominal' ? t.muted : meshSt.color, meshSev === 'nominal' ? '9999px' : meshSt.radius)
-            ),
-            // grafana-pi kiosk client
-            piUp !== null ? h('div', {
-              onMouseEnter: piH.onMouseEnter, onMouseMove: piH.onMouseMove, onMouseLeave: piH.onMouseLeave, onClick: piH.onClick,
-              style: { position: 'relative', zIndex: 1, marginRight: (width - piX - piW) + 'px', width: piW + 'px', height: '38px', boxSizing: 'border-box', background: piSev === 'nominal' ? t.surfaceRaised : piSt.bg, border: '1px solid ' + piSt.border, borderRadius: piSt.radius, padding: '4px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', cursor: 'pointer' }
-            },
-              h('div', { style: { minWidth: 0 } },
-                h('div', { style: { fontSize: '11.5px', fontWeight: 700, color: piSev === 'danger' ? t.danger : t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15 } }, 'grafana-pi'),
-                h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint } }, 'kiosk')
-              ),
-              renderStatusBadge(piUp ? 'UP' : 'DOWN', piSev === 'nominal' ? t.surface : piSt.bg, piSev === 'nominal' ? t.muted : piSt.color, piSev === 'nominal' ? '9999px' : piSt.radius)
-            ) : h('div', { style: { width: piW + 'px' } })
-          ),
-          // Middle SVG curved mesh bus linking Public Edge + Tailscale -> every host card below
-          h('div', { style: { height: busH + 'px', flexShrink: 0, overflow: 'visible' } },
-            h('svg', { width: width, height: busH, viewBox: '0 0 ' + width + ' ' + busH, style: { display: 'block', width: '100%', height: '100%' } },
-              // Public Edge -> controlplane direct link
-              cpSlot ? h('path', {
-                d: bezier(pubX + pubW * 0.5, 0, Math.max(cpSlot.x + 18, cpSlot.cx - 16), busH),
-                fill: 'none',
+            // Horizontal connectors + bottom hexagon stem behind Band 1 nodes
+            h('svg', { width: width, height: topZoneH, viewBox: '0 0 ' + width + ' ' + topZoneH, style: { position: 'absolute', inset: 0, pointerEvents: 'auto' } },
+              // Public Edge -> Cloud · OVH BHS5 (ens3)
+              h('line', {
+                x1: pubX + pubW, y1: topMidY, x2: cloudX, y2: topMidY,
                 stroke: pubSev === 'nominal' ? t.controlSelected : pubSt.color,
                 strokeWidth: Math.max(1.4, Math.min(4.5, 1.4 + (ctrlIf.ens3Bps / maxBps) * 3.1)),
                 strokeOpacity: pubSev === 'nominal' ? 0.65 : 0.85,
                 style: { cursor: 'pointer' },
                 onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick
+              }),
+              // Cloud · OVH BHS5 -> Tailscale Mesh (tailscale0)
+              h('line', {
+                x1: cloudX + cloudW, y1: topMidY, x2: hubX, y2: topMidY,
+                stroke: cpLinkSev === 'danger' ? t.danger : (cpLinkSev === 'caution' ? t.caution : t.controlSelected),
+                strokeWidth: cpLinkW,
+                strokeDasharray: cpOffline ? '5 4' : undefined,
+                strokeOpacity: cpOffline ? 0.85 : 0.72,
+                style: { cursor: 'pointer' },
+                onMouseEnter: cpLinkH.onMouseEnter, onMouseMove: cpLinkH.onMouseMove, onMouseLeave: cpLinkH.onMouseLeave, onClick: cpLinkH.onClick
+              }),
+              // Tailscale Mesh -> grafana-pi
+              hasPi ? h('line', {
+                x1: hubX + hubW, y1: topMidY, x2: piX, y2: topMidY,
+                stroke: piUp ? t.controlSelected : t.danger,
+                strokeWidth: 1.8,
+                strokeDasharray: piUp ? undefined : '5 4',
+                strokeOpacity: 0.72,
+                style: { cursor: 'pointer' },
+                onMouseEnter: piH.onMouseEnter, onMouseMove: piH.onMouseMove, onMouseLeave: piH.onMouseLeave, onClick: piH.onClick
               }) : null,
-              // Tailscale Mesh -> every host block
+              // Wire interface micro-labels when spacing allows
+              showWireLabels ? h('g', { style: { pointerEvents: 'none' } },
+                h('rect', { x: pubX + pubW + gapW / 2 - 15, y: topMidY - 13, width: 30, height: 10, rx: 3, fill: t.canvas, fillOpacity: 0.9 }),
+                h('text', { x: pubX + pubW + gapW / 2, y: topMidY - 5, textAnchor: 'middle', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5 }, 'ens3'),
+                h('rect', { x: cloudX + cloudW + gapW / 2 - 14, y: topMidY - 13, width: 28, height: 10, rx: 3, fill: t.canvas, fillOpacity: 0.9 }),
+                h('text', { x: cloudX + cloudW + gapW / 2, y: topMidY - 5, textAnchor: 'middle', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5 }, 'ts0')
+              ) : null,
+              // Downward trunk stem from bottom vertex of Tailscale hexagon into Band 2
+              h('line', {
+                x1: hubCx, y1: hubTop + hubH - 2, x2: hubCx, y2: topZoneH,
+                stroke: meshSev === 'danger' ? t.danger : (meshSev === 'caution' ? t.caution : t.controlSelected),
+                strokeWidth: 2,
+                strokeOpacity: 0.72,
+                style: { pointerEvents: 'none' }
+              })
+            ),
+
+            // 1. Public Edge — dashed pill capsule + Lucide Globe
+            h('div', {
+              onMouseEnter: pubH.onMouseEnter, onMouseMove: pubH.onMouseMove, onMouseLeave: pubH.onMouseLeave, onClick: pubH.onClick,
+              style: {
+                position: 'absolute', left: pubX + 'px', top: pillTop + 'px', width: pubW + 'px', height: pillH + 'px',
+                boxSizing: 'border-box',
+                background: pubSev === 'nominal' ? t.surfaceRaised : pubSt.bg,
+                border: '1px dashed ' + (pubSev === 'nominal' ? t.lineStrong : pubSt.border),
+                borderRadius: '9999px',
+                padding: '4px 12px',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px',
+                cursor: 'pointer'
+              }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
+                h('span', { style: { color: pubSev === 'nominal' ? t.muted : pubSt.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('globe', 14)),
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: '11px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Public Edge'),
+                  h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: pubSev === 'nominal' ? t.muted : pubSt.color, whiteSpace: 'nowrap' } },
+                    (exposedSvcs.length + ingresses.length) > 0
+                      ? (exposedSvcs.length + ' NP \u00b7 ' + ingresses.length + ' Ing')
+                      : ('ens3 ' + fmtRate(ctrlIf.ens3Bps))
+                  )
+                )
+              ),
+              pubW >= 166 ? renderStatusBadge(fmtRate(ctrlIf.ens3Bps), t.surface, pubSev === 'nominal' ? t.muted : pubSt.color, '9999px') : null
+            ),
+
+            // 2. CLOUD · OVH BHS5 zone — dashed frame + Lucide Cloud housing live controlplane card
+            h('div', {
+              style: {
+                position: 'absolute', left: cloudX + 'px', top: '1px', width: cloudW + 'px', height: cloudH + 'px',
+                boxSizing: 'border-box',
+                background: light ? 'rgba(23, 32, 39, 0.025)' : 'rgba(255, 255, 255, 0.018)',
+                border: '1px dashed ' + t.lineStrong,
+                borderRadius: '8px',
+                padding: '0 ' + cloudPadX + 'px ' + cloudPadB + 'px ' + cloudPadX + 'px',
+                display: 'flex', flexDirection: 'column', overflow: 'hidden'
+              }
+            },
+              h('div', {
+                style: { height: cloudHdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px', gap: '6px' }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', color: t.faint, minWidth: 0 } },
+                  renderLucideIcon('cloud', 11),
+                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.07em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'CLOUD \u00b7 OVH BHS5')
+                ),
+                h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, 'control plane')
+              ),
+              controlplaneNode
+                ? renderTopoHostCard(controlplaneNode, 0, 0, Math.max(0, cloudW - cloudPadX * 2 - 2), Math.max(40, cloudH - cloudHdrH - cloudPadB - 2), true)
+                : h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: MONO_FONT, fontSize: '9.5px', color: t.danger, background: t.dangerSoft, borderRadius: '0px', border: '1px solid ' + t.danger } }, 'controlplane \u00b7 NO METRICS')
+            ),
+
+            // 3. Tailscale Mesh — distinct chamfered hexagon SVG node + Lucide Shield
+            h('div', {
+              onMouseEnter: hubH.onMouseEnter, onMouseMove: hubH.onMouseMove, onMouseLeave: hubH.onMouseLeave, onClick: hubH.onClick,
+              style: {
+                position: 'absolute', left: hubX + 'px', top: hubTop + 'px', width: hubW + 'px', height: hubH + 'px',
+                cursor: 'pointer'
+              }
+            },
+              h('svg', { width: hubW, height: hubH, viewBox: '0 0 ' + hubW + ' ' + hubH, style: { position: 'absolute', inset: 0, display: 'block', pointerEvents: 'none' } },
+                h('polygon', {
+                  points: hexPts,
+                  fill: meshSev === 'nominal' ? t.actionPrimary : meshSt.bg,
+                  stroke: meshSev === 'nominal' ? t.lineStrong : meshSt.border,
+                  strokeWidth: 1.25
+                })
+              ),
+              h('div', {
+                style: { position: 'relative', zIndex: 1, width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px', padding: '8px 14px', boxSizing: 'border-box', textAlign: 'center' }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
+                  h('span', { style: { color: meshSev === 'nominal' ? t.muted : meshSt.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('shield', 13)),
+                  h('span', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.1, whiteSpace: 'nowrap' } }, 'Tailscale')
+                ),
+                h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.muted, whiteSpace: 'nowrap' } }, 'ts0 ' + fmtRate(ctrlIf.ts0Bps)),
+                renderStatusBadge(meshLabel, meshSev === 'nominal' ? t.surface : meshSt.bg, meshSev === 'nominal' ? t.muted : meshSt.color, meshSev === 'nominal' ? '9999px' : meshSt.radius)
+              )
+            ),
+
+            // 4. grafana-pi — rounded pill + Lucide Monitor
+            hasPi ? h('div', {
+              onMouseEnter: piH.onMouseEnter, onMouseMove: piH.onMouseMove, onMouseLeave: piH.onMouseLeave, onClick: piH.onClick,
+              style: {
+                position: 'absolute', left: piX + 'px', top: pillTop + 'px', width: piW + 'px', height: pillH + 'px',
+                boxSizing: 'border-box',
+                background: piSev === 'nominal' ? t.surfaceRaised : piSt.bg,
+                border: '1px solid ' + piSt.border,
+                borderRadius: '9999px',
+                padding: '4px 12px',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px',
+                cursor: 'pointer'
+              }
+            },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+                h('span', { style: { color: piSev === 'danger' ? t.danger : t.muted, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('monitor', 13)),
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: '11px', fontWeight: 700, color: piSev === 'danger' ? t.danger : t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'grafana-pi'),
+                  h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint } }, 'kiosk')
+                )
+              ),
+              renderStatusBadge(piUp ? 'UP' : 'DOWN', piSev === 'nominal' ? t.surface : piSt.bg, piSev === 'nominal' ? t.muted : piSt.color, piSev === 'nominal' ? '9999px' : piSt.radius)
+            ) : null
+          ),
+
+          // Band 2: Trust-Boundary SVG Bus dividing Public/Cloud/Tailnet from Home Compute
+          h('div', { style: { height: busH + 'px', flexShrink: 0, overflow: 'visible' } },
+            h('svg', { width: width, height: busH, viewBox: '0 0 ' + width + ' ' + busH, style: { display: 'block', width: '100%', height: '100%' } },
+              // Horizontal dashed trust-boundary line spanning full width
+              h('line', {
+                x1: 0, y1: boundaryY, x2: width, y2: boundaryY,
+                stroke: t.lineStrong,
+                strokeWidth: 1.2,
+                strokeDasharray: '6 4',
+                strokeOpacity: 0.9,
+                style: { pointerEvents: 'none' }
+              }),
+              // Smooth Bézier links fanning from bottom vertex of Tailscale hexagon -> each Home Compute worker
               hostSlots.map(function (slot) {
                 var nd = slot.node;
                 var offline = nd.ready === false;
@@ -4868,6 +5178,7 @@ data:
                 var sw = offline ? 1.6 : Math.max(1.4, Math.min(4.5, 1.4 + (linkRate / maxBps) * 3.1));
                 var edgeRows = [
                   { label: 'Link', value: 'Tailscale \u2194 ' + shortHostName(nd.name) },
+                  { label: 'Zone', value: 'Crosses Trust Boundary (Home Compute)' },
                   { label: 'State', value: offline ? 'Offline' : 'Connected' },
                   { label: 'Node Net I/O', value: offline ? '\u2014' : fmtRate(linkRate) },
                   { label: 'Drops / Errors', value: drops.toFixed(2) + '/s' },
@@ -4875,11 +5186,11 @@ data:
                 ];
                 var eh = hoverApi.custom(
                   { kind: 'health', title: 'Link: ' + shortHostName(nd.name), badge: offline ? 'DOWN' : (drops > 0 ? 'WARN' : 'UP'), severity: linkSev, rows: edgeRows, note: 'Width scales with live node network rate.' },
-                  { title: 'Tailscale \u2194 ' + nd.name, subtitle: 'Encrypted WireGuard peer link', badge: offline ? 'OFFLINE' : 'CONNECTED', severity: linkSev, rows: edgeRows, callout: offline ? { label: 'Peer Unreachable:', text: nd.name + ' is NotReady or offline on the tailnet.', severity: 'danger' } : null }
+                  { title: 'Tailscale \u2194 ' + nd.name, subtitle: 'Encrypted WireGuard peer link (crosses trust boundary)', badge: offline ? 'OFFLINE' : 'CONNECTED', severity: linkSev, rows: edgeRows, callout: offline ? { label: 'Peer Unreachable:', text: nd.name + ' is NotReady or offline on the tailnet.', severity: 'danger' } : null }
                 );
                 return h('path', {
                   key: 'tlnk-' + nd.name,
-                  d: bezier(width / 2, 0, slot.cx, busH),
+                  d: bezier(hubCx, 0, slot.cx, busH),
                   fill: 'none',
                   stroke: linkSev === 'danger' ? t.danger : (linkSev === 'caution' ? t.caution : t.controlSelected),
                   strokeWidth: sw,
@@ -4888,79 +5199,31 @@ data:
                   style: { cursor: 'pointer' },
                   onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick
                 });
-              })
+              }),
+              // Crisp faint mono trust-boundary labels with subtle canvas backing for wire crossings
+              h('g', { style: { pointerEvents: 'none' } },
+                h('rect', { x: 2, y: boundaryY - 14, width: 146, height: 11, rx: 2, fill: t.canvas, fillOpacity: 0.88 }),
+                h('text', { x: 6, y: boundaryY - 5, fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: 600, letterSpacing: '0.07em' }, 'PUBLIC / CLOUD / TAILNET'),
+                h('rect', { x: 2, y: boundaryY + 3, width: 170, height: 11, rx: 2, fill: t.canvas, fillOpacity: 0.88 }),
+                h('text', { x: 6, y: boundaryY + 12, fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: 600, letterSpacing: '0.07em' }, 'HOME COMPUTE \u00b7 TAILNET-ONLY')
+              )
             )
           ),
-          // Bottom row: the ACTUAL Cluster Fleet host cards with nested pod boxes!
-          h('div', { style: { position: 'relative', flex: 1, minHeight: 0, height: hostAreaH + 'px', overflow: 'hidden' } },
-            hostSlots.map(function (slot) {
-              var node = slot.node;
-              var theme = hostTheme(node, light);
-              var tileW = Math.max(0, slot.w - gutter);
-              var tileH = Math.max(0, hostAreaH - 2);
-              var innerW = Math.max(0, tileW - 8);
-              var innerH = Math.max(0, tileH - headerH - 8);
-              var podRects = squarify(
-                node.pods.map(function (p) { return { item: p, value: 1 }; }),
-                0, 0, innerW, innerH, 3.2
-              );
-              var nodeHovered = hovered && hovered.kind === 'node' && hovered.node.name === node.name;
-              var nh = hoverApi.node(node);
 
-              return h('div', {
-                key: 'th-' + node.name,
-                onMouseEnter: nh.onMouseEnter,
-                onMouseMove: nh.onMouseMove,
-                onMouseLeave: nh.onMouseLeave,
-                onClick: nh.onClick,
-                style: {
-                  position: 'absolute',
-                  left: (slot.x + gutter * 0.5) + 'px',
-                  top: '0px',
-                  width: tileW + 'px',
-                  height: tileH + 'px',
-                  boxSizing: 'border-box',
-                  background: theme.bg,
-                  border: '1px solid ' + ((nodeHovered && theme.severity === 'nominal') ? t.lineStrong : theme.border),
-                  borderRadius: theme.radius,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  overflow: 'hidden',
-                  cursor: 'pointer',
-                  transition: 'border-color 100ms ease'
-                }
-              },
-                h('div', {
-                  style: { height: headerH + 'px', flexShrink: 0, padding: '4px 7px 2px 7px', display: 'flex', alignItems: 'center', gap: '6px' }
-                },
-                  h('span', {
-                    style: { fontSize: tileW < 150 ? '11.5px' : '12.5px', fontWeight: 700, letterSpacing: '-0.01em', fontFamily: UI_FONT, color: theme.titleColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 }
-                  }, tileW < 140 ? shortHostName(node.name).replace('controlplane', 'ctrl') : shortHostName(node.name)),
-                  h('div', { style: { flex: '1 1 30px', minWidth: '28px', display: 'flex', alignItems: 'center', gap: '3px' } },
-                    renderHostBar(node.cpu, light, theme.offline),
-                    renderHostBar(node.mem, light, theme.offline),
-                    renderHostBar(node.disk, light, theme.offline),
-                    showHostIo ? renderHostBar(node.diskIoPct, light, theme.offline) : null,
-                    showHostIo ? renderHostBar(node.netIoPct, light, theme.offline) : null
-                  ),
-                  theme.label
-                    ? h('span', { style: { fontSize: '9px', fontWeight: 600, lineHeight: 1.2, color: theme.badgeColor, background: theme.badgeBg, borderRadius: theme.badgeRadius, padding: '1px 4px', flexShrink: 0 } }, theme.label)
-                    : h('span', { style: { fontSize: '9px', fontFamily: MONO_FONT, color: t.muted, background: t.surfaceRaised, borderRadius: '9999px', padding: '1px 5px', flexShrink: 0 } }, String(node.pods.length))
-                ),
-                h('div', { style: { position: 'relative', flex: 1, margin: '4px', overflow: 'hidden' } },
-                  node.pods.length > 0 && innerW > 8 && innerH > 8
-                    ? podRects.map(function (pr) {
-                        var pod = pr.item;
-                        var pt = podTheme(pod, dimSystem, theme.offline, light);
-                        var isPodHovered = hovered && hovered.kind === 'pod' &&
-                          hovered.node.name === node.name && hovered.pod &&
-                          hovered.pod.namespace === pod.namespace && hovered.pod.name === pod.name;
-                        return renderPodBox(node, pr, pt, isPodHovered, hoverApi, light, theme.offline);
-                      })
-                    : h('div', { style: { width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', color: t.faint } }, 'No pods')
-                )
-              );
-            })
+          // Band 3: Home Compute worker row (ONLY non-controlplane nodes)
+          h('div', { style: { position: 'relative', flex: 1, minHeight: 0, height: hostAreaH + 'px', overflow: 'hidden' } },
+            homeNodes.length > 0
+              ? hostSlots.map(function (slot) {
+                  return renderTopoHostCard(
+                    slot.node,
+                    slot.x + gutter * 0.5,
+                    0,
+                    Math.max(0, slot.w - gutter),
+                    Math.max(0, hostAreaH - 2),
+                    false
+                  );
+                })
+              : h('div', { style: { width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', color: t.faint, fontFamily: UI_FONT } }, 'No home compute nodes reported.')
           )
         );
       }
