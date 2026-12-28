@@ -824,7 +824,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.9.4"
+        "version": "0.9.5"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -3236,8 +3236,8 @@ data:
                     width: '8px',
                     height: bh + 'px',
                     borderRadius: '2px',
-                    background: wk.count >= 3 ? t.accent : (wk.count > 0 ? t.controlSelected : t.line),
-                    opacity: wk.count > 0 ? 0.85 : 0.65,
+                    background: wk.count > 0 ? t.controlSelected : t.line,
+                    opacity: wk.count >= 3 ? 0.85 : (wk.count > 0 ? 0.45 : 0.55),
                     cursor: 'pointer'
                   }
                 });
@@ -3386,8 +3386,8 @@ data:
               yTicks.map(function (yv, yi) {
                 var y = sy(yv);
                 return h('g', { key: 'syt-' + yi },
-                  h('line', { x1: padL, y1: y, x2: plotW - padR, y2: y, stroke: yv === goalHr ? t.good : t.line, strokeWidth: 1, strokeOpacity: yv === goalHr ? 0.65 : 1, strokeDasharray: yv === goalHr ? '4 3' : undefined }),
-                  h('text', { x: padL - 4, y: y + 3, textAnchor: 'end', fill: yv === goalHr ? t.good : t.muted, fontSize: '8.5px', fontFamily: MONO_FONT }, yv + 'h')
+                  h('line', { x1: padL, y1: y, x2: plotW - padR, y2: y, stroke: yv === goalHr ? t.good : t.line, strokeWidth: 1, strokeOpacity: yv === goalHr ? 0.42 : 1, strokeDasharray: yv === goalHr ? '4 3' : undefined }),
+                  h('text', { x: padL - 4, y: y + 3, textAnchor: 'end', fill: yv === goalHr ? t.muted : t.muted, fontSize: '8.5px', fontFamily: MONO_FONT }, yv + 'h')
                 );
               }),
               shown.map(function (nt, ni) {
@@ -3395,7 +3395,7 @@ data:
                 var yTop = sy(nt.durHr);
                 var barH = Math.max(2, padT + innerH - yTop);
                 var sev = nt.durHr < 6.0 ? 'danger' : (nt.durHr < 7.0 ? 'caution' : 'nominal');
-                var fill = sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.accent);
+                var fill = sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.controlSelected);
                 var rx = sev === 'danger' ? 0 : (sev === 'caution' ? 1 : 2);
                 var diff = nt.durHr - goalHr;
                 var rows = [
@@ -3416,7 +3416,7 @@ data:
                   rx: rx,
                   ry: rx,
                   fill: fill,
-                  opacity: sev === 'nominal' ? 0.72 : 0.85,
+                  opacity: sev === 'nominal' ? 0.45 : 0.78,
                   style: { cursor: 'pointer' },
                   onMouseEnter: lh.onMouseEnter,
                   onMouseMove: lh.onMouseMove,
