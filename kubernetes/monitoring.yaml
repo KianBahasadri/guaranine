@@ -439,6 +439,18 @@ data:
             {"refId": "H", "expr": "up{job=~\"grafana-pi|symphony|kube-state-metrics\"}"}
           ],
           "options": {"mode": "events"}
+        },
+        {
+          "id": 3, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
+          "gridPos": {"x": 0, "y": 18, "w": 24, "h": 4},
+          "targets": [],
+          "options": {
+            "mode": "weekly-report",
+            "reportDomain": "Guaranine",
+            "reportStatus": "Pending",
+            "reportCadence": "Weekly",
+            "reportSummary": "Automated weekly cluster & security report placeholder — will surface the latest summary and PDF link once the report pipeline is connected."
+          }
         }
       ]
     }
@@ -829,7 +841,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.17.2"
+        "version": "0.18.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -3958,447 +3970,528 @@ data:
         return { bg: t.surface, border: t.line, color: t.muted, radius: '6px' };
       }
 
-      function renderGoalsWavesPanel(series, width, height, hoverApi, options, light) {
+      // ---- Generic data-free Goals & Weekly Report modes (private inline CSV / options) ----
+      function renderGoalsCalendarPanel(series, width, height, hoverApi, options, light) {
         var t = getTokens(light);
-        var rawRows = extractTableRows(series);
-        var northStar = options.northStar ? String(options.northStar) : '';
-        var waveOrder = [];
-        var wavesMap = {};
-        for (var i = 0; i < rawRows.length; i++) {
-          var r = rawRows[i];
-          var wName = String(r.wave || '').trim();
-          var title = String(r.title || '').trim();
-          if (!wName || !title) {
-            continue;
-          }
-          if (!wavesMap[wName]) {
-            wavesMap[wName] = { name: wName, horizon: String(r.horizon || ''), items: [] };
-            waveOrder.push(wName);
-          }
-          wavesMap[wName].items.push({
-            title: title,
-            status: String(r.status || ''),
-            severity: String(r.severity || 'nominal'),
-            target: String(r.target || ''),
-            category: String(r.category || ''),
-            detail: String(r.detail || ''),
-            ref: String(r.ref || '')
+        var raw = extractTableRows(series);
+        var milestones = raw.map(function (r) {
+          var sd = String(r.start_date || r.date || '').trim();
+          var ed = String(r.end_date || sd).trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(sd)) { return null; }
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(ed) || ed < sd) { ed = sd; }
+          var spanMs = Date.parse(ed + 'T12:00:00Z') - Date.parse(sd + 'T12:00:00Z');
+          var spanDays = Math.round(spanMs / 86400000) + 1;
+          return {
+            title: String(r.title || '').trim(),
+            start: sd,
+            end: ed,
+            spanDays: spanDays,
+            certain: finBool(r.certain),
+            category: String(r.category || '').trim(),
+            detail: String(r.detail || '').trim(),
+            ref: String(r.ref || '').trim()
+          };
+        }).filter(function (m) { return !!m && !!m.title; });
+        milestones.sort(function (a, b) {
+          if (a.start !== b.start) { return a.start.localeCompare(b.start); }
+          if (a.certain !== b.certain) { return a.certain ? -1 : 1; }
+          return a.title.localeCompare(b.title);
+        });
+
+        function pad2(n) { return n < 10 ? ('0' + n) : String(n); }
+        function isoDate(y, m0, d) { return y + '-' + pad2(m0 + 1) + '-' + pad2(d); }
+
+        var anchorRaw = String(options.anchorDate || '').trim();
+        var nowDate = /^\d{4}-\d{2}-\d{2}$/.test(anchorRaw)
+          ? new Date(Number(anchorRaw.slice(0, 4)), Number(anchorRaw.slice(5, 7)) - 1, Number(anchorRaw.slice(8, 10)))
+          : new Date();
+        var todayIso = isoDate(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
+        var monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        var dowLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+        // Current full calendar month through (current + 12 months) full calendar month = 13 full months
+        var months = [];
+        for (var mi = 0; mi <= 12; mi++) {
+          var d0 = new Date(nowDate.getFullYear(), nowDate.getMonth() + mi, 1);
+          var yy = d0.getFullYear();
+          var mm = d0.getMonth();
+          var daysInMo = new Date(yy, mm + 1, 0).getDate();
+          var firstDow = (d0.getDay() + 6) % 7; // Monday = 0
+          var moStart = isoDate(yy, mm, 1);
+          var moEnd = isoDate(yy, mm, daysInMo);
+          var moMilestones = milestones.filter(function (ev) { return ev.start <= moEnd && ev.end >= moStart; });
+          months.push({
+            year: yy,
+            month0: mm,
+            key: yy + '-' + pad2(mm + 1),
+            label: monthShort[mm] + " '" + String(yy).slice(2),
+            daysInMo: daysInMo,
+            firstDow: firstDow,
+            moStart: moStart,
+            moEnd: moEnd,
+            isCurrent: mi === 0,
+            events: moMilestones
           });
         }
 
-        var header = h('div', {
-          style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexShrink: 0, overflow: 'hidden' }
-        },
-          h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em', flexShrink: 0 } }, 'Rolling Wave Plan'),
-          northStar ? h('span', {
-            style: { fontSize: '10.5px', color: t.muted, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }
-          }, northStar) : null
-        );
+        var rangeLabel = months[0].label + ' \u2013 ' + months[months.length - 1].label + ' \u00b7 ' + months.length + ' full mo';
+        var sureCount = milestones.filter(function (m) { return m.certain; }).length;
+        var planCount = milestones.length - sureCount;
 
-        if (!waveOrder.length) {
-          return h('div', {
-            style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
-          },
-            header,
-            h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '11.5px', padding: '12px' } }, 'No rolling-wave goals connected.')
+        function fmtEvDate(ev) {
+          if (ev.start === ev.end) {
+            return monthShort[Number(ev.start.slice(5, 7)) - 1] + ' ' + Number(ev.start.slice(8, 10));
+          }
+          var sLbl = monthShort[Number(ev.start.slice(5, 7)) - 1] + ' ' + Number(ev.start.slice(8, 10));
+          var eLbl = monthShort[Number(ev.end.slice(5, 7)) - 1] + ' ' + Number(ev.end.slice(8, 10));
+          return sLbl + '\u2013' + eLbl;
+        }
+
+        function evHandlers(ev) {
+          var certLbl = ev.certain ? 'FOR SURE' : 'PLANNED';
+          var ttRows = [
+            { label: 'Certainty', value: ev.certain ? 'For sure (guaranteed)' : 'Planned (tentative)' },
+            { label: 'Window', value: ev.start === ev.end ? ev.start : (ev.start + ' \u2192 ' + ev.end) },
+            { label: 'Category', value: ev.category || '\u2014' }
+          ];
+          if (ev.ref) { ttRows.push({ label: 'Ref', value: ev.ref }); }
+          return hoverApi.custom(
+            { kind: 'health', title: ev.title, badge: certLbl, severity: 'nominal', rows: ttRows, note: ev.detail || 'Click for milestone details.' },
+            {
+              title: ev.title,
+              subtitle: [ev.category, fmtEvDate(ev)].filter(Boolean).join(' \u00b7 '),
+              badge: certLbl,
+              severity: 'nominal',
+              rows: ttRows,
+              callout: {
+                label: ev.certain ? 'Guaranteed:' : 'Tentative:',
+                text: ev.detail || (ev.certain ? 'Fixed date / commitment.' : 'Not yet finalized — subject to prerequisites or decisions.'),
+                severity: ev.certain ? 'nominal' : 'caution'
+              }
+            }
           );
         }
 
         return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 8px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
         },
-          header,
-          h('div', {
-            style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', gap: '6px', overflow: 'hidden' }
-          }, waveOrder.map(function (wn) {
-            var wave = wavesMap[wn];
-            return h('div', {
-              key: wn,
-              style: {
-                flex: 1,
-                minWidth: 0,
-                minHeight: 0,
-                background: t.surfaceRaised,
-                border: '1px solid ' + t.line,
-                borderRadius: '6px',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden'
-              }
-            },
-              h('div', {
-                style: { height: '24px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', borderBottom: '1px solid ' + t.line, flexShrink: 0 }
-              },
-                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '5px', minWidth: 0 } },
-                  h('span', { style: { fontSize: '11px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, wave.name),
-                  wave.horizon ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, wave.horizon) : null
-                ),
-                renderStatusBadge(String(wave.items.length), t.surface, t.muted, '9999px')
+          // Header + certainty legend
+          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', borderBottom: '1px solid ' + t.line, paddingBottom: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Next 12 Months'),
+              renderStatusBadge(rangeLabel, t.surfaceRaised, t.muted, '9999px')
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, fontFamily: MONO_FONT, fontSize: '9px', color: t.muted } },
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+                h('span', { style: { width: '10px', height: '8px', background: t.actionPrimary, border: '1px solid ' + t.inkStrong, borderRadius: '2px', display: 'inline-block' } }),
+                'For Sure (' + sureCount + ')'
               ),
-              h('div', {
-                style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '5px', display: 'flex', flexDirection: 'column', gap: '4px' }
-              }, wave.items.map(function (it, idx) {
-                var st = sevStyle(it.severity, t);
-                var isFlagged = it.severity === 'danger' || it.severity === 'caution';
-                var rows = [
-                  { label: 'Wave', value: wave.name + (wave.horizon ? (' \u00b7 ' + wave.horizon) : '') }
-                ];
-                if (it.category) { rows.push({ label: 'Category', value: it.category }); }
-                if (it.status) { rows.push({ label: 'Status', value: it.status }); }
-                if (it.target) { rows.push({ label: 'Target', value: it.target }); }
-                if (it.ref) { rows.push({ label: 'Ref', value: it.ref }); }
-                var hh = hoverApi.health(it.title, it.status || it.category || null, rows, it.detail || null, it.severity);
-                return h('div', {
-                  key: wn + '-' + idx,
-                  onMouseEnter: hh.onMouseEnter,
-                  onMouseMove: hh.onMouseMove,
-                  onMouseLeave: hh.onMouseLeave,
-                  onClick: hh.onClick,
-                  style: {
-                    padding: '5px 7px',
-                    background: st.bg,
-                    border: '1px solid ' + st.border,
-                    borderRadius: st.radius,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '3px',
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                    minWidth: 0
-                  }
-                },
-                  h('span', {
-                    style: {
-                      fontSize: '11px',
-                      fontWeight: isFlagged ? 600 : 500,
-                      color: it.severity === 'danger' ? t.danger : (it.severity === 'caution' ? t.inkStrong : t.ink),
-                      fontFamily: UI_FONT,
-                      lineHeight: 1.25
-                    }
-                  }, it.title),
-                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
-                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.category || it.status),
-                    it.target ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: isFlagged ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, it.target) : null
-                  )
-                );
-              }))
-            );
-          }))
-        );
-      }
-
-      function renderGoalsTracksPanel(series, width, height, hoverApi, options, light) {
-        var t = getTokens(light);
-        var rawRows = extractTableRows(series);
-        var tracks = [];
-        var cautionCnt = 0;
-        var dangerCnt = 0;
-        for (var i = 0; i < rawRows.length; i++) {
-          var r = rawRows[i];
-          var title = String(r.title || '').trim();
-          if (!title) {
-            continue;
-          }
-          var pctRaw = r.progress_pct;
-          var hasPct = pctRaw !== undefined && pctRaw !== null && pctRaw !== '' && isFinite(Number(pctRaw));
-          var sev = String(r.severity || 'nominal');
-          if (sev === 'danger') { dangerCnt++; } else if (sev === 'caution') { cautionCnt++; }
-          tracks.push({
-            title: title,
-            kind: String(r.kind || ''),
-            pct: hasPct ? Math.max(0, Math.min(100, Number(pctRaw))) : null,
-            metric: String(r.metric || ''),
-            status: String(r.status || ''),
-            severity: sev,
-            target: String(r.target || ''),
-            detail: String(r.detail || ''),
-            ref: String(r.ref || '')
-          });
-        }
-
-        var badgeBg = dangerCnt > 0 ? t.dangerSoft : (cautionCnt > 0 ? t.cautionSoft : t.surfaceRaised);
-        var badgeColor = dangerCnt > 0 ? t.danger : (cautionCnt > 0 ? t.caution : t.muted);
-        var badgeRadius = dangerCnt > 0 ? '0px' : (cautionCnt > 0 ? '4px' : '9999px');
-        var badgeText = dangerCnt > 0 ? (dangerCnt + ' blocked') : (cautionCnt > 0 ? (cautionCnt + ' gate' + (cautionCnt === 1 ? '' : 's')) : String(tracks.length));
-
-        return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
-        },
-          h('div', {
-            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
-          },
-            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Active Tracks & Gates'),
-            renderStatusBadge(badgeText, badgeBg, badgeColor, badgeRadius)
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+                h('span', { style: { width: '10px', height: '8px', background: 'transparent', border: '1px dashed ' + t.lineStrong, borderRadius: '2px', display: 'inline-block' } }),
+                'Planned (' + planCount + ')'
+              ),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+                h('span', { style: { width: '7px', height: '7px', borderRadius: '9999px', border: '1.5px solid ' + t.accent, display: 'inline-block' } }),
+                'Today'
+              )
+            )
           ),
+          // Responsive grid of full mini-months
           h('div', {
-            style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '4px' }
-          }, tracks.length ? tracks.map(function (tr, idx) {
-            var st = sevStyle(tr.severity, t);
-            var isFlagged = tr.severity === 'danger' || tr.severity === 'caution';
-            var barFill = tr.severity === 'danger' ? t.danger : (tr.severity === 'caution' ? t.caution : t.controlSelected);
-            var rows = [];
-            if (tr.status) { rows.push({ label: 'Status', value: tr.status }); }
-            if (tr.metric) { rows.push({ label: 'Metric', value: tr.metric }); }
-            if (tr.target) { rows.push({ label: 'Target', value: tr.target }); }
-            if (tr.ref) { rows.push({ label: 'Ref', value: tr.ref }); }
-            var hh = hoverApi.health(tr.title, tr.status || tr.kind || null, rows, tr.detail || null, tr.severity);
-            return h('div', {
-              key: tr.title + '-' + idx,
-              onMouseEnter: hh.onMouseEnter,
-              onMouseMove: hh.onMouseMove,
-              onMouseLeave: hh.onMouseLeave,
-                  onClick: hh.onClick,
-              style: {
-                padding: '5px 7px',
-                background: isFlagged ? st.bg : t.surfaceRaised,
-                border: '1px solid ' + st.border,
-                borderRadius: st.radius,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '4px',
-                flexShrink: 0,
-                cursor: 'pointer'
+            style: {
+              flex: 1, minHeight: 0, overflowY: 'auto',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(178px, 1fr))',
+              gap: '6px',
+              alignContent: 'start'
+            }
+          },
+            months.map(function (mo) {
+              var cells = [];
+              for (var b = 0; b < mo.firstDow; b++) {
+                cells.push(h('div', { key: 'bl-' + b, style: { height: '16px' } }));
               }
-            },
-              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', minWidth: 0 } },
-                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '5px', minWidth: 0 } },
-                  h('span', { style: { fontSize: '11px', fontWeight: 600, color: isFlagged ? t.inkStrong : t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, tr.title),
-                  tr.kind ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, tr.kind) : null
+              for (var day = 1; day <= mo.daysInMo; day++) {
+                var iso = isoDate(mo.year, mo.month0, day);
+                var isToday = iso === todayIso;
+                var isPast = iso < todayIso;
+                var hits = [];
+                var hasSure = false;
+                var hasPlan = false;
+                for (var ei = 0; ei < mo.events.length; ei++) {
+                  var ev = mo.events[ei];
+                  if (iso >= ev.start && iso <= ev.end) {
+                    hits.push(ev);
+                    if (ev.certain) { hasSure = true; } else { hasPlan = true; }
+                  }
+                }
+                var cellBg = 'transparent';
+                var cellBorder = '1px solid transparent';
+                var cellColor = isPast ? t.faint : t.muted;
+                var cellFw = 400;
+                if (hasSure) {
+                  cellBg = t.actionPrimary;
+                  cellBorder = '1px solid ' + t.inkStrong;
+                  cellColor = t.inkStrong;
+                  cellFw = 700;
+                } else if (hasPlan) {
+                  cellBg = light ? 'rgba(23, 32, 39, 0.04)' : 'rgba(255, 255, 255, 0.03)';
+                  cellBorder = '1px dashed ' + t.lineStrong;
+                  cellColor = t.ink;
+                  cellFw = 500;
+                }
+                if (isToday) {
+                  cellBorder = '1.5px solid ' + t.accent;
+                  cellColor = t.inkStrong;
+                  cellFw = 700;
+                }
+                var dayHandlers = null;
+                if (hits.length) {
+                  var firstHit = hits[0];
+                  var hRows = hits.map(function (hv) {
+                    return { label: hv.certain ? 'For Sure' : 'Planned', value: hv.title };
+                  });
+                  dayHandlers = hoverApi.custom(
+                    { kind: 'health', title: iso, badge: hits.length + (hits.length === 1 ? ' item' : ' items'), severity: 'nominal', rows: hRows, note: firstHit.detail || 'Click for details.' },
+                    {
+                      title: iso,
+                      subtitle: mo.label,
+                      badge: hasSure ? 'FOR SURE' : 'PLANNED',
+                      severity: 'nominal',
+                      rows: [{ label: 'Date', value: iso }],
+                      items: {
+                        heading: 'Milestones on this day',
+                        entries: hits.map(function (hv) {
+                          return { label: hv.title, value: (hv.certain ? 'FOR SURE' : 'PLANNED') + (hv.category ? (' \u00b7 ' + hv.category) : ''), severity: 'nominal' };
+                        })
+                      },
+                      callout: firstHit.detail ? { label: firstHit.title + ':', text: firstHit.detail, severity: hasSure ? 'nominal' : 'caution' } : null
+                    }
+                  );
+                }
+                cells.push(h('div', {
+                  key: 'd-' + day,
+                  onMouseEnter: dayHandlers ? dayHandlers.onMouseEnter : undefined,
+                  onMouseMove: dayHandlers ? dayHandlers.onMouseMove : undefined,
+                  onMouseLeave: dayHandlers ? dayHandlers.onMouseLeave : undefined,
+                  onClick: dayHandlers ? dayHandlers.onClick : undefined,
+                  style: {
+                    height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    borderRadius: isToday ? '9999px' : '3px',
+                    background: cellBg, border: cellBorder, color: cellColor,
+                    fontFamily: MONO_FONT, fontSize: '8.5px', fontWeight: cellFw,
+                    fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box',
+                    cursor: dayHandlers ? 'pointer' : 'default'
+                  }
+                }, String(day)));
+              }
+
+              return h('div', {
+                key: mo.key,
+                style: {
+                  background: t.surfaceRaised,
+                  border: '1px solid ' + (mo.isCurrent ? t.lineStrong : t.line),
+                  borderRadius: '6px',
+                  padding: '5px 6px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px'
+                }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' } },
+                  h('span', { style: { fontSize: '10.5px', fontWeight: 700, color: mo.isCurrent ? t.inkStrong : t.ink, fontFamily: UI_FONT } }, mo.label),
+                  mo.events.length ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint } }, String(mo.events.length)) : null
                 ),
-                h('span', { style: { fontFamily: MONO_FONT, fontSize: '10px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: isFlagged ? st.color : t.muted, whiteSpace: 'nowrap', flexShrink: 0 } }, tr.metric || (tr.pct !== null ? (Math.round(tr.pct) + '%') : '\u2014'))
-              ),
-              tr.pct !== null
-                ? h('div', { style: { width: '100%', height: '4px', background: t.line, borderRadius: tr.severity === 'danger' ? '0px' : '2px', overflow: 'hidden' } },
-                    h('div', { style: { width: tr.pct + '%', height: '100%', background: barFill, opacity: isFlagged ? 0.85 : 0.72 } })
-                  )
-                : h('div', { style: { width: '100%', height: '0px', borderTop: '1px dashed ' + (isFlagged ? st.color : t.lineStrong), opacity: isFlagged ? 0.55 : 0.7, margin: '1.5px 0' } })
-            );
-          }) : h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '11.5px' } }, 'No tracks configured.'))
+                h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px', textAlign: 'center', fontFamily: MONO_FONT, fontSize: '7.5px', color: t.faint } },
+                  dowLetters.map(function (dl, di) { return h('div', { key: 'dl-' + di }, dl); })
+                ),
+                h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1.5px' } }, cells),
+                mo.events.length ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px', borderTop: '1px solid ' + t.line, paddingTop: '3px' } },
+                  mo.events.map(function (ev, eidx) {
+                    var eh = evHandlers(ev);
+                    var shortTag = ev.start === ev.end
+                      ? (Number(ev.start.slice(8, 10)) + ' \u00b7 ' + ev.title)
+                      : ev.title;
+                    return h('div', {
+                      key: 'ev-' + eidx,
+                      onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
+                      style: {
+                        fontSize: '8.5px', fontFamily: UI_FONT, lineHeight: 1.2,
+                        padding: '2px 4px', borderRadius: '3px',
+                        background: ev.certain ? t.actionPrimary : 'transparent',
+                        border: ev.certain ? ('1px solid ' + t.lineStrong) : ('1px dashed ' + t.lineStrong),
+                        color: ev.certain ? t.inkStrong : t.muted,
+                        fontWeight: ev.certain ? 600 : 400,
+                        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                        cursor: 'pointer'
+                      }
+                    }, shortTag);
+                  })
+                ) : null
+              );
+            })
+          )
         );
       }
 
-      function renderPipMeter(lvl, light) {
+      // Scalable Parking Lot: tiny color-coded emoji squares + universal lock badge for unmet prerequisites
+      function renderGoalsParkingLotPanel(series, width, height, hoverApi, options, light) {
         var t = getTokens(light);
-        if (lvl === 0) {
-          return h('span', {
-            style: { fontFamily: MONO_FONT, fontSize: '8.5px', fontWeight: 600, color: t.good, background: t.goodSoft, padding: '1px 4px', borderRadius: '3px', letterSpacing: '0.03em' }
-          }, 'GEN');
-        }
-        var pips = [];
-        for (var p = 1; p <= 4; p++) {
-          var active = p <= lvl;
-          var fill = !active ? t.line : (lvl >= 4 ? t.caution : (lvl === 3 ? t.muted : t.controlSelected));
-          pips.push(h('span', {
-            key: 'pip-' + p,
-            style: { display: 'inline-block', width: '7px', height: '7px', borderRadius: '1.5px', background: fill, opacity: active ? (lvl >= 4 ? 0.85 : 0.72) : 0.65 }
-          }));
-        }
-        return h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: '2px' } }, pips);
-      }
+        var raw = extractTableRows(series);
+        var items = raw.map(function (r) {
+          return {
+            title: String(r.title || '').trim(),
+            emoji: String(r.emoji || '\u2022').trim(),
+            category: String(r.category || 'General').trim(),
+            prereqMet: finBool(r.prereq_met),
+            prereqNote: String(r.prereq_note || '').trim(),
+            capital: String(r.capital || '').trim(),
+            timeNote: String(r.time_note || '').trim(),
+            location: String(r.location || '').trim(),
+            status: String(r.status || '').trim(),
+            ref: String(r.ref || '').trim()
+          };
+        }).filter(function (x) { return !!x.title; });
 
-      function renderGoalsMatrixPanel(series, width, height, hoverApi, options, light) {
-        var t = getTokens(light);
-        var rawRows = extractTableRows(series);
-        var items = [];
-        var activeCnt = 0;
-        for (var i = 0; i < rawRows.length; i++) {
-          var r = rawRows[i];
-          var goal = String(r.goal || '').trim();
-          if (!goal) {
-            continue;
-          }
-          var status = String(r.status || 'Parking Lot');
-          if (status.toLowerCase().indexOf('parking') === -1 && status.toLowerCase().indexOf('paused') === -1) {
-            activeCnt++;
-          }
-          items.push({
-            goal: goal,
-            category: String(r.category || ''),
-            capLvl: isFinite(Number(r.capital_lvl)) ? Math.max(0, Math.min(4, Math.round(Number(r.capital_lvl)))) : 0,
-            capLabel: String(r.capital_label || ''),
-            timeLvl: isFinite(Number(r.time_lvl)) ? Math.max(0, Math.min(4, Math.round(Number(r.time_lvl)))) : 0,
-            timeLabel: String(r.time_label || ''),
-            status: status,
-            severity: String(r.severity || 'nominal'),
-            prereqs: String(r.prereqs || ''),
-            location: String(r.location || ''),
-            ref: String(r.ref || '')
-          });
+        if (!items.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No parking lot ideas yet.');
         }
 
-        var gridCols = width >= 540 ? 'minmax(130px, 1.5fr) minmax(80px, 0.9fr) 56px 56px minmax(92px, 0.85fr)' : 'minmax(110px, 1.6fr) 48px 48px minmax(72px, 0.8fr)';
-        var wide = width >= 540;
+        var catPalette = light
+          ? [
+              { bg: 'rgba(63, 87, 96, 0.14)', border: 'rgba(63, 87, 96, 0.42)', dot: '#3f5760' },
+              { bg: 'rgba(29, 104, 70, 0.11)', border: 'rgba(29, 104, 70, 0.38)', dot: '#1d6846' },
+              { bg: 'rgba(128, 86, 0, 0.11)', border: 'rgba(128, 86, 0, 0.38)', dot: '#805600' },
+              { bg: 'rgba(99, 85, 155, 0.12)', border: 'rgba(99, 85, 155, 0.38)', dot: '#63559b' },
+              { bg: 'rgba(89, 105, 112, 0.12)', border: 'rgba(89, 105, 112, 0.38)', dot: '#596970' }
+            ]
+          : [
+              { bg: 'rgba(98, 134, 150, 0.16)', border: 'rgba(98, 134, 150, 0.42)', dot: '#628696' },
+              { bg: 'rgba(105, 150, 128, 0.15)', border: 'rgba(105, 150, 128, 0.40)', dot: '#699680' },
+              { bg: 'rgba(168, 140, 92, 0.15)', border: 'rgba(168, 140, 92, 0.40)', dot: '#a88c5c' },
+              { bg: 'rgba(138, 124, 168, 0.15)', border: 'rgba(138, 124, 168, 0.42)', dot: '#8a7ca8' },
+              { bg: 'rgba(102, 119, 126, 0.16)', border: 'rgba(102, 119, 126, 0.40)', dot: '#66777e' }
+            ];
+
+        var catNames = [];
+        var catStyleMap = {};
+        var lockedCount = 0;
+        for (var i = 0; i < items.length; i++) {
+          var c = items[i].category;
+          if (!catStyleMap[c]) {
+            catStyleMap[c] = catPalette[catNames.length % catPalette.length];
+            catNames.push(c);
+          }
+          if (!items[i].prereqMet) { lockedCount += 1; }
+        }
+
+        // Group slightly by category, keeping ready items right next to locked ones cleanly
+        var sorted = items.slice().sort(function (a, b) {
+          if (a.category !== b.category) { return a.category.localeCompare(b.category); }
+          if (a.prereqMet !== b.prereqMet) { return a.prereqMet ? -1 : 1; }
+          return a.title.localeCompare(b.title);
+        });
 
         return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 8px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
         },
-          h('div', {
-            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
-          },
-            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Goal Inventory & Resource Audit'),
-            renderStatusBadge(activeCnt + ' active / ' + items.length, t.surfaceRaised, t.muted, '9999px')
+          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', borderBottom: '1px solid ' + t.line, paddingBottom: '4px', overflow: 'hidden' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Parking Lot'),
+              renderStatusBadge(items.length + ' ideas', t.surfaceRaised, t.muted, '9999px'),
+              lockedCount > 0 ? h('span', {
+                style: { display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: MONO_FONT, fontSize: '9px', color: t.muted, background: t.surfaceRaised, borderRadius: '9999px', padding: '2px 7px', whiteSpace: 'nowrap' }
+              },
+                renderLucideIcon('lock', 9),
+                lockedCount + ' prerequisite not met'
+              ) : null
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, overflow: 'hidden' } },
+              catNames.map(function (cn) {
+                return h('span', { key: cn, style: { display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap' } },
+                  h('span', { style: { width: '7px', height: '7px', borderRadius: '2px', background: catStyleMap[cn].dot, display: 'inline-block' } }),
+                  cn
+                );
+              })
+            )
           ),
           h('div', {
             style: {
-              height: '18px',
-              padding: '0 14px',
+              flex: 1, minHeight: 0, overflowY: 'auto',
               display: 'grid',
-              gridTemplateColumns: gridCols,
-              alignItems: 'center',
-              gap: '8px',
-              fontFamily: MONO_FONT,
-              fontSize: '8.5px',
-              color: t.faint,
-              letterSpacing: '0.04em',
-              flexShrink: 0,
-              borderBottom: '1px solid ' + t.line
+              gridTemplateColumns: 'repeat(auto-fill, 52px)',
+              gridAutoRows: '52px',
+              gap: '6px',
+              alignContent: 'start'
             }
           },
-            h('span', null, 'GOAL'),
-            wide ? h('span', null, 'CATEGORY') : null,
-            h('span', null, 'CAP'),
-            h('span', null, 'TIME'),
-            h('span', { style: { textAlign: 'right' } }, 'STATUS')
-          ),
-          h('div', {
-            style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '4px 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '2px' }
-          }, items.map(function (it, idx) {
-            var sLow = it.status.toLowerCase();
-            var isParked = sLow.indexOf('parking') !== -1 || sLow.indexOf('paused') !== -1;
-            var isActive = sLow.indexOf('active') !== -1;
-            var isFlagged = it.severity === 'caution' || it.severity === 'danger';
-            var stBg = it.severity === 'danger' ? t.dangerSoft : (it.severity === 'caution' ? t.cautionSoft : (isActive ? t.actionPrimary : 'transparent'));
-            var stColor = it.severity === 'danger' ? t.danger : (it.severity === 'caution' ? t.caution : (isActive ? t.ink : (isParked ? t.faint : t.muted)));
-            var stRadius = it.severity === 'danger' ? '0px' : (it.severity === 'caution' ? '4px' : '9999px');
-            var rows = [
-              { label: 'Category', value: it.category || '\u2014' },
-              { label: 'Capital', value: it.capLabel || '\u2014' },
-              { label: 'Time', value: it.timeLabel || '\u2014' },
-              { label: 'Status', value: it.status }
-            ];
-            if (it.prereqs) { rows.push({ label: 'Prereqs', value: it.prereqs }); }
-            if (it.location) { rows.push({ label: 'Location', value: it.location }); }
-            if (it.ref) { rows.push({ label: 'Ref', value: it.ref }); }
-            var hh = hoverApi.health(it.goal, it.status, rows, null, it.severity);
-            return h('div', {
-              key: it.goal + '-' + idx,
-              onMouseEnter: hh.onMouseEnter,
-              onMouseMove: hh.onMouseMove,
-              onMouseLeave: hh.onMouseLeave,
-                  onClick: hh.onClick,
-              style: {
-                display: 'grid',
-                gridTemplateColumns: gridCols,
-                alignItems: 'center',
-                gap: '8px',
-                padding: '3.5px 6px',
-                borderRadius: '4px',
-                background: isFlagged ? (it.severity === 'danger' ? t.dangerSoft : t.cautionSoft) : (idx % 2 === 1 ? t.surfaceRaised : 'transparent'),
-                cursor: 'pointer',
-                flexShrink: 0,
-                minWidth: 0
-              }
-            },
-              h('span', { style: { fontSize: '11px', fontWeight: isParked ? 400 : 600, color: isParked ? t.muted : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.goal),
-              wide ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.category) : null,
-              renderPipMeter(it.capLvl, light),
-              renderPipMeter(it.timeLvl, light),
-              h('div', { style: { display: 'flex', justifyContent: 'flex-end', minWidth: 0 } },
-                h('span', {
-                  style: {
-                    fontFamily: MONO_FONT,
-                    fontSize: '9px',
-                    fontWeight: isActive || isFlagged ? 600 : 400,
-                    padding: '1px 5px',
-                    borderRadius: stRadius,
-                    background: stBg,
-                    color: stColor,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }
-                }, it.status)
-              )
-            );
-          }))
+            sorted.map(function (it, idx) {
+              var cs = catStyleMap[it.category];
+              var ttRows = [
+                { label: 'Category', value: it.category },
+                { label: 'Prerequisite', value: it.prereqMet ? 'Met / Ready' : 'Not met' }
+              ];
+              if (it.capital) { ttRows.push({ label: 'Capital', value: it.capital }); }
+              if (it.timeNote) { ttRows.push({ label: 'Time', value: it.timeNote }); }
+              if (it.location) { ttRows.push({ label: 'Location', value: it.location }); }
+              if (it.ref) { ttRows.push({ label: 'Ref', value: it.ref }); }
+              var handlers = hoverApi.custom(
+                {
+                  kind: 'health',
+                  title: it.emoji + ' ' + it.title,
+                  badge: it.prereqMet ? 'READY' : 'PREREQ',
+                  severity: it.prereqMet ? 'nominal' : 'caution',
+                  rows: ttRows,
+                  note: it.prereqNote || 'Click for details.'
+                },
+                {
+                  title: it.emoji + ' ' + it.title,
+                  subtitle: it.category + (it.status ? (' \u00b7 ' + it.status) : ''),
+                  badge: it.prereqMet ? 'READY' : 'PREREQUISITE NOT MET',
+                  severity: it.prereqMet ? 'nominal' : 'caution',
+                  rows: ttRows,
+                  callout: it.prereqNote ? {
+                    label: it.prereqMet ? 'Ready:' : 'Prerequisite not met:',
+                    text: it.prereqNote,
+                    severity: it.prereqMet ? 'nominal' : 'caution'
+                  } : null
+                }
+              );
+              return h('div', {
+                key: 'lot-' + idx,
+                onMouseEnter: handlers.onMouseEnter, onMouseMove: handlers.onMouseMove, onMouseLeave: handlers.onMouseLeave, onClick: handlers.onClick,
+                style: {
+                  position: 'relative', width: '52px', height: '52px', boxSizing: 'border-box',
+                  background: cs.bg,
+                  border: '1px ' + (it.prereqMet ? 'solid ' : 'dashed ') + cs.border,
+                  borderRadius: '6px',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  opacity: it.prereqMet ? 1 : 0.80,
+                  cursor: 'pointer'
+                }
+              },
+                h('span', { style: { fontSize: '21px', lineHeight: 1, userSelect: 'none' } }, it.emoji),
+                !it.prereqMet ? h('span', {
+                  style: { position: 'absolute', top: '3px', right: '3px', color: t.muted, display: 'inline-flex', lineHeight: 1 }
+                }, renderLucideIcon('lock', 9)) : null
+              );
+            })
+          )
         );
       }
 
-      function renderGoalsOdysseyPanel(series, width, height, hoverApi, options, light) {
+      // Reusable Weekly Report bar (works standalone via options or with optional CSV highlight rows)
+      function renderWeeklyReportPanel(series, width, height, hoverApi, options, light) {
         var t = getTokens(light);
-        var rawRows = extractTableRows(series);
-        var paths = [];
-        for (var i = 0; i < rawRows.length; i++) {
-          var r = rawRows[i];
-          var pName = String(r.path || '').trim();
-          if (!pName) {
-            continue;
-          }
-          paths.push({
-            path: pName,
-            name: String(r.name || ''),
-            status: String(r.status || ''),
-            severity: String(r.severity || 'nominal'),
-            headline: String(r.headline || ''),
-            incomeModel: String(r.income_model || ''),
-            prototypes: String(r.prototypes || ''),
-            assumptions: String(r.assumptions || ''),
-            activeGoals: String(r.active_goals || '')
-          });
-        }
+        var domain = String(options.reportDomain || 'Domain').trim();
+        var rDate = String(options.reportDate || '').trim();
+        var rStatus = String(options.reportStatus || 'Pending').trim();
+        var rCadence = String(options.reportCadence || 'Weekly').trim();
+        var rSummary = String(options.reportSummary || 'Automated weekly report placeholder — latest summary and PDF link will appear here once connected.').trim();
+        var pdfUrl = String(options.reportPdfUrl || '').trim();
+        var isPending = !rDate && rStatus.toLowerCase() === 'pending';
+
+        var highlights = extractTableRows(series).map(function (r) {
+          var sev = String(r.severity || 'nominal').trim().toLowerCase();
+          if (sev !== 'danger' && sev !== 'caution') { sev = 'nominal'; }
+          return {
+            section: String(r.section || '').trim(),
+            title: String(r.title || '').trim(),
+            detail: String(r.detail || '').trim(),
+            severity: sev
+          };
+        }).filter(function (x) { return !!x.title; });
+
+        var modalRows = [
+          { label: 'Domain', value: domain },
+          { label: 'Cadence', value: rCadence },
+          { label: 'Status', value: rStatus },
+          { label: 'Latest Issue', value: rDate || 'Awaiting first automated report' }
+        ];
+        if (pdfUrl) { modalRows.push({ label: 'PDF', value: pdfUrl }); }
+
+        var reportModal = {
+          title: domain + ' \u00b7 Weekly Report',
+          subtitle: (rDate || 'Awaiting automated pipeline') + ' \u00b7 ' + rCadence,
+          badge: rStatus.toUpperCase(),
+          severity: isPending ? 'nominal' : 'nominal',
+          rows: modalRows,
+          callout: { label: 'Summary:', text: rSummary, severity: 'nominal' },
+          items: highlights.length ? {
+            heading: 'Report Sections (' + highlights.length + ')',
+            entries: highlights.map(function (hl) {
+              return { label: (hl.section ? (hl.section + ' \u00b7 ') : '') + hl.title, value: hl.detail || hl.severity.toUpperCase(), severity: hl.severity };
+            })
+          } : null
+        };
+        var openHandlers = hoverApi.custom(
+          { kind: 'health', title: domain + ' Weekly Report', badge: rDate || rStatus, severity: 'nominal', rows: modalRows, note: rSummary },
+          reportModal
+        );
 
         return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          style: {
+            width: width + 'px', height: height + 'px', boxSizing: 'border-box',
+            padding: '8px 12px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '6px',
+            background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px', overflow: 'hidden'
+          }
         },
-          h('div', {
-            style: { height: '26px', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }
-          },
-            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, letterSpacing: '-0.01em' } }, 'Odyssey 5-Year Paths'),
-            renderStatusBadge(paths.length + ' scenarios', t.surfaceRaised, t.muted, '9999px')
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', minWidth: 0 } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
+              h('span', { style: { color: t.muted, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('file-text', 14)),
+              h('span', { style: { fontSize: '12px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Weekly Report'),
+              renderStatusBadge(domain, t.surfaceRaised, t.muted, '9999px'),
+              renderStatusBadge(rDate || rStatus, t.surfaceRaised, isPending ? t.faint : t.muted, '9999px')
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 } },
+              h('button', {
+                type: 'button',
+                onClick: openHandlers.onClick,
+                style: {
+                  background: t.actionPrimary, border: '1px solid ' + t.lineStrong, color: t.inkStrong,
+                  borderRadius: '6px', padding: '3px 9px', fontSize: '10.5px', fontWeight: 600,
+                  fontFamily: UI_FONT, cursor: 'pointer', lineHeight: 1.25
+                }
+              }, 'Read Report'),
+              pdfUrl
+                ? h('a', {
+                    href: pdfUrl, target: '_blank', rel: 'noopener noreferrer',
+                    style: {
+                      textDecoration: 'none', background: t.surfaceRaised, border: '1px solid ' + t.line, color: t.ink,
+                      borderRadius: '6px', padding: '3px 9px', fontSize: '10.5px', fontWeight: 500,
+                      fontFamily: UI_FONT, lineHeight: 1.25
+                    }
+                  }, 'Open PDF \u2197')
+                : renderStatusBadge('PDF pending', t.surfaceRaised, t.faint, '6px')
+            )
           ),
           h('div', {
-            style: { flex: 1, minHeight: 0, padding: '0 8px 6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', overflow: 'hidden' }
-          }, paths.map(function (p, idx) {
-            var st = sevStyle(p.severity, t);
-            var isFlagged = p.severity === 'caution' || p.severity === 'danger';
-            var rows = [];
-            if (p.incomeModel) { rows.push({ label: 'Income / Housing', value: p.incomeModel }); }
-            if (p.activeGoals) { rows.push({ label: 'Active Goals', value: p.activeGoals }); }
-            if (p.assumptions) { rows.push({ label: 'Assumptions', value: p.assumptions }); }
-            if (p.prototypes) { rows.push({ label: 'Prototypes', value: p.prototypes }); }
-            var hh = hoverApi.health(p.path + (p.name ? (' \u00b7 ' + p.name) : ''), p.status || null, rows, p.headline || null, p.severity);
-            return h('div', {
-              key: p.path + '-' + idx,
-              onMouseEnter: hh.onMouseEnter,
-              onMouseMove: hh.onMouseMove,
-              onMouseLeave: hh.onMouseLeave,
-                  onClick: hh.onClick,
-              style: {
-                flex: 1,
-                minHeight: 0,
-                padding: '7px 9px',
-                background: isFlagged ? st.bg : t.surfaceRaised,
-                border: '1px solid ' + st.border,
-                borderRadius: st.radius,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: '3px',
-                overflow: 'hidden',
-                cursor: 'pointer'
-              }
-            },
-              h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
-                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '6px', minWidth: 0 } },
-                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 700, color: isFlagged ? st.color : t.muted, letterSpacing: '0.04em', flexShrink: 0 } }, p.path.toUpperCase()),
-                  h('span', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, p.name)
-                ),
-                p.status ? renderStatusBadge(p.status, isFlagged ? st.bg : t.surface, isFlagged ? st.color : t.muted, isFlagged ? st.radius : '9999px') : null
-              ),
-              h('div', { style: { fontSize: '10.5px', color: t.ink, fontFamily: UI_FONT, lineHeight: 1.3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } }, p.headline),
-              p.prototypes ? h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Test: ' + p.prototypes) : null
-            );
-          }))
+            style: { fontSize: '11px', color: t.muted, fontFamily: UI_FONT, lineHeight: 1.35, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+          }, rSummary),
+          highlights.length ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', overflow: 'hidden' } },
+            highlights.map(function (hl, idx) {
+              var st = sevStyle(hl.severity, t);
+              var isNom = hl.severity === 'nominal';
+              var hh = hoverApi.custom(
+                { kind: 'health', title: hl.title, badge: hl.section || 'SECTION', severity: hl.severity, rows: [{ label: 'Section', value: hl.section || '\u2014' }], note: hl.detail },
+                reportModal
+              );
+              return h('span', {
+                key: 'hl-' + idx,
+                onMouseEnter: hh.onMouseEnter, onMouseMove: hh.onMouseMove, onMouseLeave: hh.onMouseLeave, onClick: hh.onClick,
+                style: {
+                  display: 'inline-flex', alignItems: 'center', gap: '4px',
+                  padding: '2px 7px', borderRadius: isNom ? '4px' : st.radius,
+                  background: isNom ? t.surfaceRaised : st.bg,
+                  border: '1px solid ' + (isNom ? t.line : st.border),
+                  color: isNom ? t.ink : st.color,
+                  fontSize: '9.5px', fontFamily: MONO_FONT, cursor: 'pointer', whiteSpace: 'nowrap'
+                }
+              }, (hl.section ? (hl.section + ': ') : '') + hl.title);
+            })
+          ) : null
         );
       }
 
@@ -5895,6 +5988,21 @@ data:
             h('path', { d: 'M20.66 4.34a8 8 0 0 0-11.31 0' })
           );
         }
+        if (name === 'lock') {
+          return h('svg', svgProps,
+            h('rect', { width: 18, height: 11, x: 3, y: 11, rx: 2, ry: 2 }),
+            h('path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' })
+          );
+        }
+        if (name === 'file-text') {
+          return h('svg', svgProps,
+            h('path', { d: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z' }),
+            h('path', { d: 'M14 2v4a2 2 0 0 0 2 2h4' }),
+            h('path', { d: 'M10 9H8' }),
+            h('path', { d: 'M16 13H8' }),
+            h('path', { d: 'M16 17H8' })
+          );
+        }
         return null;
       }
 
@@ -7165,14 +7273,12 @@ data:
           content = renderHealthSleepPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'health-productivity') {
           content = renderHealthProductivityPanel(series, props.width, props.height, hoverApi, options, light);
-        } else if (mode === 'goals-waves') {
-          content = renderGoalsWavesPanel(series, props.width, props.height, hoverApi, options, light);
-        } else if (mode === 'goals-tracks') {
-          content = renderGoalsTracksPanel(series, props.width, props.height, hoverApi, options, light);
-        } else if (mode === 'goals-matrix') {
-          content = renderGoalsMatrixPanel(series, props.width, props.height, hoverApi, options, light);
-        } else if (mode === 'goals-odyssey') {
-          content = renderGoalsOdysseyPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'goals-calendar') {
+          content = renderGoalsCalendarPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'goals-parking-lot') {
+          content = renderGoalsParkingLotPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'weekly-report') {
+          content = renderWeeklyReportPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'finance-expenses') {
           content = renderFinanceExpensesPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'finance-yearly-forecast') {
@@ -7224,10 +7330,9 @@ data:
                 { value: 'health-workouts', label: 'Health: Workouts' },
                 { value: 'health-sleep', label: 'Health: Sleep' },
                 { value: 'health-productivity', label: 'Health: Productivity' },
-                { value: 'goals-waves', label: 'Goals: Rolling Waves' },
-                { value: 'goals-tracks', label: 'Goals: Active Tracks' },
-                { value: 'goals-matrix', label: 'Goals: Resource Matrix' },
-                { value: 'goals-odyssey', label: 'Goals: Odyssey Paths' },
+                { value: 'goals-calendar', label: 'Goals: 12-Month Calendar' },
+                { value: 'goals-parking-lot', label: 'Goals: Parking Lot' },
+                { value: 'weekly-report', label: 'Weekly Report Bar' },
                 { value: 'finance-expenses', label: 'Finance: Expenses (Consolidated)' },
                 { value: 'finance-yearly-forecast', label: 'Finance: Yearly Expenditure & Forecast' },
                 { value: 'finance-spend-caps', label: 'Finance: Spend-Cap Guardrails' }
@@ -7277,6 +7382,36 @@ data:
           .addTextInput({
             path: 'fixedEndLabel',
             name: 'Fixed end milestone label',
+            defaultValue: ''
+          })
+          .addTextInput({
+            path: 'reportDomain',
+            name: 'Report domain',
+            defaultValue: ''
+          })
+          .addTextInput({
+            path: 'reportDate',
+            name: 'Latest report date',
+            defaultValue: ''
+          })
+          .addTextInput({
+            path: 'reportStatus',
+            name: 'Report status',
+            defaultValue: 'Pending'
+          })
+          .addTextInput({
+            path: 'reportCadence',
+            name: 'Report cadence',
+            defaultValue: 'Weekly'
+          })
+          .addTextInput({
+            path: 'reportSummary',
+            name: 'Report summary',
+            defaultValue: ''
+          })
+          .addTextInput({
+            path: 'reportPdfUrl',
+            name: 'Report PDF URL',
             defaultValue: ''
           })
           .addTextInput({

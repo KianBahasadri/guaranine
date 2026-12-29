@@ -81,7 +81,7 @@ class MonitoringTests(unittest.TestCase):
 
         overview = dashboards['overview.json']
         self.assertEqual(overview['uid'], 'guaranine')
-        self.assertEqual(len(overview['panels']), 2)
+        self.assertEqual(len(overview['panels']), 3)
         fleet_panel = overview['panels'][0]
         self.assertEqual(fleet_panel['type'], 'guaranine-cluster-cards')
         self.assertEqual(fleet_panel['title'], '')
@@ -101,6 +101,11 @@ class MonitoringTests(unittest.TestCase):
             [target['refId'] for target in events_panel['targets']],
             ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
         )
+        report_panel = overview['panels'][2]
+        self.assertEqual(report_panel['type'], 'guaranine-cluster-cards')
+        self.assertEqual(report_panel['title'], '')
+        self.assertIs(report_panel['transparent'], True)
+        self.assertEqual(report_panel['options'].get('mode'), 'weekly-report')
 
         settings = configparser.ConfigParser(interpolation=None)
         settings.read_string(grafana_cm['data']['grafana.ini'])
