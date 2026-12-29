@@ -841,7 +841,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.18.0"
+        "version": "0.18.1"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -3979,12 +3979,15 @@ data:
           var ed = String(r.end_date || sd).trim();
           if (!/^\d{4}-\d{2}-\d{2}$/.test(sd)) { return null; }
           if (!/^\d{4}-\d{2}-\d{2}$/.test(ed) || ed < sd) { ed = sd; }
-          var spanMs = Date.parse(ed + 'T12:00:00Z') - Date.parse(sd + 'T12:00:00Z');
-          var spanDays = Math.round(spanMs / 86400000) + 1;
+          var sMs = Date.parse(sd + 'T12:00:00Z');
+          var eMs = Date.parse(ed + 'T12:00:00Z');
+          var spanDays = Math.round((eMs - sMs) / 86400000) + 1;
           return {
             title: String(r.title || '').trim(),
             start: sd,
             end: ed,
+            startMs: sMs,
+            endMs: eMs,
             spanDays: spanDays,
             certain: finBool(r.certain),
             category: String(r.category || '').trim(),
@@ -3993,60 +3996,57 @@ data:
           };
         }).filter(function (m) { return !!m && !!m.title; });
         milestones.sort(function (a, b) {
-          if (a.start !== b.start) { return a.start.localeCompare(b.start); }
           if (a.certain !== b.certain) { return a.certain ? -1 : 1; }
-          return a.title.localeCompare(b.title);
+          if (a.startMs !== b.startMs) { return a.startMs - b.startMs; }
+          return b.spanDays - a.spanDays;
         });
 
         function pad2(n) { return n < 10 ? ('0' + n) : String(n); }
-        function isoDate(y, m0, d) { return y + '-' + pad2(m0 + 1) + '-' + pad2(d); }
-
         var anchorRaw = String(options.anchorDate || '').trim();
         var nowDate = /^\d{4}-\d{2}-\d{2}$/.test(anchorRaw)
           ? new Date(Number(anchorRaw.slice(0, 4)), Number(anchorRaw.slice(5, 7)) - 1, Number(anchorRaw.slice(8, 10)))
           : new Date();
-        var todayIso = isoDate(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
+        var todayMs = Date.UTC(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 12, 0, 0);
         var monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        var dowLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-        // Current full calendar month through (current + 12 months) full calendar month = 13 full months
+        // 13 full calendar months: 1st of current month -> last day of (current + 12 months)
         var months = [];
         for (var mi = 0; mi <= 12; mi++) {
           var d0 = new Date(nowDate.getFullYear(), nowDate.getMonth() + mi, 1);
           var yy = d0.getFullYear();
           var mm = d0.getMonth();
-          var daysInMo = new Date(yy, mm + 1, 0).getDate();
-          var firstDow = (d0.getDay() + 6) % 7; // Monday = 0
-          var moStart = isoDate(yy, mm, 1);
-          var moEnd = isoDate(yy, mm, daysInMo);
-          var moMilestones = milestones.filter(function (ev) { return ev.start <= moEnd && ev.end >= moStart; });
           months.push({
             year: yy,
             month0: mm,
             key: yy + '-' + pad2(mm + 1),
-            label: monthShort[mm] + " '" + String(yy).slice(2),
-            daysInMo: daysInMo,
-            firstDow: firstDow,
-            moStart: moStart,
-            moEnd: moEnd,
-            isCurrent: mi === 0,
-            events: moMilestones
+            label: (mi === 0 || mm === 0) ? (monthShort[mm] + " '" + String(yy).slice(2)) : monthShort[mm],
+            fullLabel: monthShort[mm] + " '" + String(yy).slice(2),
+            startMs: Date.UTC(yy, mm, 1, 0, 0, 0),
+            endMs: Date.UTC(yy, mm + 1, 0, 23, 59, 59)
           });
         }
+        var rangeStartMs = months[0].startMs;
+        var rangeEndMs = months[months.length - 1].endMs;
+        var rangeSpanMs = Math.max(1, rangeEndMs - rangeStartMs);
 
-        var rangeLabel = months[0].label + ' \u2013 ' + months[months.length - 1].label + ' \u00b7 ' + months.length + ' full mo';
-        var sureCount = milestones.filter(function (m) { return m.certain; }).length;
-        var planCount = milestones.length - sureCount;
-
-        function fmtEvDate(ev) {
-          if (ev.start === ev.end) {
-            return monthShort[Number(ev.start.slice(5, 7)) - 1] + ' ' + Number(ev.start.slice(8, 10));
-          }
-          var sLbl = monthShort[Number(ev.start.slice(5, 7)) - 1] + ' ' + Number(ev.start.slice(8, 10));
-          var eLbl = monthShort[Number(ev.end.slice(5, 7)) - 1] + ' ' + Number(ev.end.slice(8, 10));
-          return sLbl + '\u2013' + eLbl;
+        var innerPadX = 10;
+        var innerW = Math.max(200, width - innerPadX * 2 - 2);
+        function toX(ms) {
+          var clamped = Math.max(rangeStartMs, Math.min(rangeEndMs, ms));
+          return ((clamped - rangeStartMs) / rangeSpanMs) * innerW;
         }
 
+        var todayX = toX(todayMs);
+        var rangeLabel = months[0].fullLabel + ' \u2013 ' + months[months.length - 1].fullLabel;
+        var sureItems = milestones.filter(function (m) { return m.certain; });
+        var planItems = milestones.filter(function (m) { return !m.certain; });
+
+        function fmtShortDate(iso) {
+          return monthShort[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8, 10));
+        }
+        function fmtEvDate(ev) {
+          return ev.start === ev.end ? fmtShortDate(ev.start) : (fmtShortDate(ev.start) + '\u2013' + fmtShortDate(ev.end));
+        }
         function evHandlers(ev) {
           var certLbl = ev.certain ? 'FOR SURE' : 'PLANNED';
           var ttRows = [
@@ -4072,164 +4072,306 @@ data:
           );
         }
 
+        // Greedy lane packer so bars and point-milestone pills never collide
+        function packLanes(list, isSureSection) {
+          var laneEnds = [];
+          var placed = [];
+          for (var i = 0; i < list.length; i++) {
+            var ev = list[i];
+            var isPoint = ev.spanDays <= 3;
+            var x0 = toX(ev.startMs);
+            var x1 = toX(ev.endMs);
+            var barW = Math.max(8, x1 - x0);
+            var lblText = isPoint ? (fmtShortDate(ev.start) + ' \u00b7 ' + ev.title) : ev.title;
+            var estLblW = Math.min(260, Math.round(lblText.length * 6.0 + 18));
+            var placeLeft = false;
+            var occL = x0;
+            var occR = x0 + barW;
+
+            if (isPoint) {
+              if (x0 + 10 + estLblW > innerW && x0 - 10 - estLblW >= 0) {
+                placeLeft = true;
+                occL = x0 - 10 - estLblW;
+                occR = x0 + 6;
+              } else {
+                occL = x0 - 6;
+                occR = Math.min(innerW, x0 + 10 + estLblW);
+              }
+            } else {
+              // If bar is too narrow to hold its text inside, reserve label room to the right/left
+              if (barW < estLblW && isSureSection) {
+                if (x1 + 6 + estLblW <= innerW) {
+                  occR = x1 + 6 + estLblW;
+                } else {
+                  placeLeft = true;
+                  occL = Math.max(0, x0 - 6 - estLblW);
+                }
+              }
+            }
+
+            var chosen = -1;
+            for (var li = 0; li < laneEnds.length; li++) {
+              // Check overlap against every item in lane using max end? Keep intervals list for accuracy
+              var conflict = false;
+              for (var ii = 0; ii < laneEnds[li].length; ii++) {
+                var seg = laneEnds[li][ii];
+                if (!(occR + 6 <= seg[0] || occL - 6 >= seg[1])) {
+                  conflict = true;
+                  break;
+                }
+              }
+              if (!conflict) { chosen = li; break; }
+            }
+            if (chosen < 0) {
+              chosen = laneEnds.length;
+              laneEnds.push([]);
+            }
+            laneEnds[chosen].push([occL, occR]);
+            placed.push({
+              ev: ev,
+              lane: chosen,
+              isPoint: isPoint,
+              x0: x0,
+              x1: x1,
+              barW: barW,
+              lblText: lblText,
+              estLblW: estLblW,
+              placeLeft: placeLeft,
+              lblOutside: !isPoint && barW < estLblW && isSureSection
+            });
+          }
+          return { placed: placed, laneCount: laneEnds.length };
+        }
+
+        var surePacked = packLanes(sureItems, true);
+        var planPacked = packLanes(planItems, false);
+        var laneH = 22;
+        var laneGap = 4;
+        var sectionGap = (surePacked.laneCount && planPacked.laneCount) ? 8 : 0;
+        var hdrH = 26;
+        var axisH = 22;
+        var availCanvasH = Math.max(60, height - hdrH - axisH - 18);
+        var neededH = (surePacked.laneCount + planPacked.laneCount) * (laneH + laneGap) + sectionGap + 8;
+        if (neededH > availCanvasH && (surePacked.laneCount + planPacked.laneCount) > 0) {
+          laneH = Math.max(17, Math.floor((availCanvasH - sectionGap - 8) / (surePacked.laneCount + planPacked.laneCount)) - 3);
+          laneGap = 3;
+        }
+        var sureTop = 6;
+        var planTop = sureTop + surePacked.laneCount * (laneH + laneGap) + sectionGap;
+        var canvasH = Math.max(availCanvasH, planTop + planPacked.laneCount * (laneH + laneGap) + 6);
+
+        function renderPlacedItem(item, topY) {
+          var ev = item.ev;
+          var eh = evHandlers(ev);
+          var midY = topY + laneH / 2;
+
+          if (item.isPoint) {
+            var pillStyle = {
+              position: 'absolute',
+              top: (topY + 1) + 'px',
+              height: (laneH - 2) + 'px',
+              maxWidth: '260px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '0 7px',
+              borderRadius: '4px',
+              background: t.actionPrimary,
+              border: '1px solid ' + t.lineStrong,
+              color: t.inkStrong,
+              fontSize: '10px',
+              fontWeight: 600,
+              fontFamily: UI_FONT,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              cursor: 'pointer',
+              boxSizing: 'border-box',
+              zIndex: 3
+            };
+            if (item.placeLeft) {
+              pillStyle.right = Math.max(0, innerW - item.x0 + 8) + 'px';
+            } else {
+              pillStyle.left = Math.min(innerW - 40, item.x0 + 8) + 'px';
+            }
+            return h('div', { key: 'pt-' + ev.title + '-' + ev.start },
+              h('div', {
+                onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
+                style: {
+                  position: 'absolute',
+                  left: (item.x0 - 4) + 'px',
+                  top: (midY - 4) + 'px',
+                  width: '8px', height: '8px',
+                  background: t.inkStrong,
+                  transform: 'rotate(45deg)',
+                  borderRadius: '1px',
+                  cursor: 'pointer',
+                  zIndex: 4
+                }
+              }),
+              h('div', {
+                onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
+                style: pillStyle
+              }, item.lblText)
+            );
+          }
+
+          // Span bar (For Sure = solid, Planned = dashed)
+          var barEl = h('div', {
+            onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
+            style: {
+              position: 'absolute',
+              left: item.x0 + 'px',
+              top: (topY + 1) + 'px',
+              width: item.barW + 'px',
+              height: (laneH - 2) + 'px',
+              boxSizing: 'border-box',
+              borderRadius: '4px',
+              background: ev.certain ? t.actionPrimary : (light ? 'rgba(23, 32, 39, 0.04)' : 'rgba(255, 255, 255, 0.035)'),
+              border: ev.certain ? ('1px solid ' + t.inkStrong) : ('1px dashed ' + t.lineStrong),
+              color: ev.certain ? t.inkStrong : t.ink,
+              fontSize: '10px',
+              fontWeight: ev.certain ? 600 : 500,
+              fontFamily: UI_FONT,
+              display: 'flex',
+              alignItems: 'center',
+              padding: item.lblOutside ? '0' : '0 7px',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              cursor: 'pointer',
+              zIndex: ev.certain ? 3 : 2
+            }
+          }, item.lblOutside ? null : item.lblText);
+
+          if (!item.lblOutside) {
+            return h('div', { key: 'sp-' + ev.title + '-' + ev.start }, barEl);
+          }
+          var extStyle = {
+            position: 'absolute',
+            top: (topY + 1) + 'px',
+            height: (laneH - 2) + 'px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            fontSize: '10px',
+            fontWeight: 600,
+            fontFamily: UI_FONT,
+            color: t.inkStrong,
+            whiteSpace: 'nowrap',
+            cursor: 'pointer',
+            zIndex: 3
+          };
+          if (item.placeLeft) {
+            extStyle.right = Math.max(0, innerW - item.x0 + 6) + 'px';
+          } else {
+            extStyle.left = Math.min(innerW - 40, item.x0 + item.barW + 6) + 'px';
+          }
+          return h('div', { key: 'sp-' + ev.title + '-' + ev.start },
+            barEl,
+            h('div', {
+              onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
+              style: extStyle
+            }, item.lblText)
+          );
+        }
+
         return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 8px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px ' + innerPadX + 'px 6px ' + innerPadX + 'px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
         },
-          // Header + certainty legend
-          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', borderBottom: '1px solid ' + t.line, paddingBottom: '4px' } },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+          // Header + high-contrast legend
+          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px', borderBottom: '1px solid ' + t.line, paddingBottom: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
               h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Next 12 Months'),
-              renderStatusBadge(rangeLabel, t.surfaceRaised, t.muted, '9999px')
+              renderStatusBadge(rangeLabel, t.surfaceRaised, t.ink, '9999px')
             ),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, fontFamily: MONO_FONT, fontSize: '9px', color: t.muted } },
-              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
-                h('span', { style: { width: '10px', height: '8px', background: t.actionPrimary, border: '1px solid ' + t.inkStrong, borderRadius: '2px', display: 'inline-block' } }),
-                'For Sure (' + sureCount + ')'
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, fontFamily: UI_FONT, fontSize: '10.5px', color: t.ink } },
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } },
+                h('span', { style: { width: '11px', height: '9px', background: t.actionPrimary, border: '1px solid ' + t.inkStrong, borderRadius: '2px', display: 'inline-block' } }),
+                'For Sure (' + sureItems.length + ')'
               ),
-              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
-                h('span', { style: { width: '10px', height: '8px', background: 'transparent', border: '1px dashed ' + t.lineStrong, borderRadius: '2px', display: 'inline-block' } }),
-                'Planned (' + planCount + ')'
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } },
+                h('span', { style: { width: '11px', height: '9px', background: 'transparent', border: '1px dashed ' + t.lineStrong, borderRadius: '2px', display: 'inline-block' } }),
+                'Planned (' + planItems.length + ')'
               ),
-              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
-                h('span', { style: { width: '7px', height: '7px', borderRadius: '9999px', border: '1.5px solid ' + t.accent, display: 'inline-block' } }),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } },
+                h('span', { style: { width: '2px', height: '11px', background: t.accent, display: 'inline-block' } }),
                 'Today'
               )
             )
           ),
-          // Responsive grid of full mini-months
-          h('div', {
-            style: {
-              flex: 1, minHeight: 0, overflowY: 'auto',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(178px, 1fr))',
-              gap: '6px',
-              alignContent: 'start'
-            }
-          },
-            months.map(function (mo) {
-              var cells = [];
-              for (var b = 0; b < mo.firstDow; b++) {
-                cells.push(h('div', { key: 'bl-' + b, style: { height: '16px' } }));
-              }
-              for (var day = 1; day <= mo.daysInMo; day++) {
-                var iso = isoDate(mo.year, mo.month0, day);
-                var isToday = iso === todayIso;
-                var isPast = iso < todayIso;
-                var hits = [];
-                var hasSure = false;
-                var hasPlan = false;
-                for (var ei = 0; ei < mo.events.length; ei++) {
-                  var ev = mo.events[ei];
-                  if (iso >= ev.start && iso <= ev.end) {
-                    hits.push(ev);
-                    if (ev.certain) { hasSure = true; } else { hasPlan = true; }
-                  }
-                }
-                var cellBg = 'transparent';
-                var cellBorder = '1px solid transparent';
-                var cellColor = isPast ? t.faint : t.muted;
-                var cellFw = 400;
-                if (hasSure) {
-                  cellBg = t.actionPrimary;
-                  cellBorder = '1px solid ' + t.inkStrong;
-                  cellColor = t.inkStrong;
-                  cellFw = 700;
-                } else if (hasPlan) {
-                  cellBg = light ? 'rgba(23, 32, 39, 0.04)' : 'rgba(255, 255, 255, 0.03)';
-                  cellBorder = '1px dashed ' + t.lineStrong;
-                  cellColor = t.ink;
-                  cellFw = 500;
-                }
-                if (isToday) {
-                  cellBorder = '1.5px solid ' + t.accent;
-                  cellColor = t.inkStrong;
-                  cellFw = 700;
-                }
-                var dayHandlers = null;
-                if (hits.length) {
-                  var firstHit = hits[0];
-                  var hRows = hits.map(function (hv) {
-                    return { label: hv.certain ? 'For Sure' : 'Planned', value: hv.title };
-                  });
-                  dayHandlers = hoverApi.custom(
-                    { kind: 'health', title: iso, badge: hits.length + (hits.length === 1 ? ' item' : ' items'), severity: 'nominal', rows: hRows, note: firstHit.detail || 'Click for details.' },
-                    {
-                      title: iso,
-                      subtitle: mo.label,
-                      badge: hasSure ? 'FOR SURE' : 'PLANNED',
-                      severity: 'nominal',
-                      rows: [{ label: 'Date', value: iso }],
-                      items: {
-                        heading: 'Milestones on this day',
-                        entries: hits.map(function (hv) {
-                          return { label: hv.title, value: (hv.certain ? 'FOR SURE' : 'PLANNED') + (hv.category ? (' \u00b7 ' + hv.category) : ''), severity: 'nominal' };
-                        })
-                      },
-                      callout: firstHit.detail ? { label: firstHit.title + ':', text: firstHit.detail, severity: hasSure ? 'nominal' : 'caution' } : null
-                    }
-                  );
-                }
-                cells.push(h('div', {
-                  key: 'd-' + day,
-                  onMouseEnter: dayHandlers ? dayHandlers.onMouseEnter : undefined,
-                  onMouseMove: dayHandlers ? dayHandlers.onMouseMove : undefined,
-                  onMouseLeave: dayHandlers ? dayHandlers.onMouseLeave : undefined,
-                  onClick: dayHandlers ? dayHandlers.onClick : undefined,
-                  style: {
-                    height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    borderRadius: isToday ? '9999px' : '3px',
-                    background: cellBg, border: cellBorder, color: cellColor,
-                    fontFamily: MONO_FONT, fontSize: '8.5px', fontWeight: cellFw,
-                    fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box',
-                    cursor: dayHandlers ? 'pointer' : 'default'
-                  }
-                }, String(day)));
-              }
-
+          // 13-month axis header (zero day numbers)
+          h('div', { style: { position: 'relative', height: axisH + 'px', flexShrink: 0, display: 'flex', borderBottom: '1px solid ' + t.line } },
+            months.map(function (mo, idx) {
+              var mx0 = toX(mo.startMs);
+              var mx1 = toX(mo.endMs);
               return h('div', {
-                key: mo.key,
+                key: 'ax-' + mo.key,
                 style: {
-                  background: t.surfaceRaised,
-                  border: '1px solid ' + (mo.isCurrent ? t.lineStrong : t.line),
-                  borderRadius: '6px',
-                  padding: '5px 6px',
+                  position: 'absolute',
+                  left: mx0 + 'px',
+                  width: Math.max(0, mx1 - mx0) + 'px',
+                  height: axisH + 'px',
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px'
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderLeft: idx === 0 ? 'none' : ('1px solid ' + t.line),
+                  boxSizing: 'border-box',
+                  fontFamily: MONO_FONT,
+                  fontSize: '10px',
+                  fontWeight: (idx === 0 || mo.month0 === 0) ? 700 : 500,
+                  color: idx === 0 ? t.inkStrong : t.muted,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden'
                 }
-              },
-                h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' } },
-                  h('span', { style: { fontSize: '10.5px', fontWeight: 700, color: mo.isCurrent ? t.inkStrong : t.ink, fontFamily: UI_FONT } }, mo.label),
-                  mo.events.length ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint } }, String(mo.events.length)) : null
-                ),
-                h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px', textAlign: 'center', fontFamily: MONO_FONT, fontSize: '7.5px', color: t.faint } },
-                  dowLetters.map(function (dl, di) { return h('div', { key: 'dl-' + di }, dl); })
-                ),
-                h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1.5px' } }, cells),
-                mo.events.length ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px', borderTop: '1px solid ' + t.line, paddingTop: '3px' } },
-                  mo.events.map(function (ev, eidx) {
-                    var eh = evHandlers(ev);
-                    var shortTag = ev.start === ev.end
-                      ? (Number(ev.start.slice(8, 10)) + ' \u00b7 ' + ev.title)
-                      : ev.title;
-                    return h('div', {
-                      key: 'ev-' + eidx,
-                      onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
-                      style: {
-                        fontSize: '8.5px', fontFamily: UI_FONT, lineHeight: 1.2,
-                        padding: '2px 4px', borderRadius: '3px',
-                        background: ev.certain ? t.actionPrimary : 'transparent',
-                        border: ev.certain ? ('1px solid ' + t.lineStrong) : ('1px dashed ' + t.lineStrong),
-                        color: ev.certain ? t.inkStrong : t.muted,
-                        fontWeight: ev.certain ? 600 : 400,
-                        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                        cursor: 'pointer'
-                      }
-                    }, shortTag);
-                  })
-                ) : null
-              );
+              }, mo.label);
             })
+          ),
+          // Timeline body with alternating month bands, Today marker, For Sure lanes, Planned lanes
+          h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', position: 'relative' } },
+            h('div', { style: { position: 'relative', width: innerW + 'px', height: canvasH + 'px' } },
+              // Alternating full-month shading & vertical dividers
+              months.map(function (mo, idx) {
+                var mx0 = toX(mo.startMs);
+                var mx1 = toX(mo.endMs);
+                return h('div', {
+                  key: 'bg-' + mo.key,
+                  style: {
+                    position: 'absolute',
+                    left: mx0 + 'px',
+                    top: 0,
+                    width: Math.max(0, mx1 - mx0) + 'px',
+                    height: '100%',
+                    background: idx % 2 === 1 ? (light ? 'rgba(23, 32, 39, 0.025)' : 'rgba(255, 255, 255, 0.018)') : 'transparent',
+                    borderLeft: idx === 0 ? 'none' : ('1px solid ' + t.line),
+                    boxSizing: 'border-box',
+                    pointerEvents: 'none'
+                  }
+                });
+              }),
+              // Subtle horizontal divider between For Sure and Planned bands
+              (surePacked.laneCount > 0 && planPacked.laneCount > 0) ? h('div', {
+                style: {
+                  position: 'absolute', left: 0, right: 0,
+                  top: (planTop - Math.round(sectionGap / 2)) + 'px',
+                  borderTop: '1px dashed ' + t.line,
+                  pointerEvents: 'none'
+                }
+              }) : null,
+              // Today vertical indicator
+              (todayMs >= rangeStartMs && todayMs <= rangeEndMs) ? h('div', {
+                style: {
+                  position: 'absolute', left: (todayX - 0.75) + 'px', top: 0, bottom: 0,
+                  width: '1.5px', background: t.accent, opacity: 0.9, zIndex: 1, pointerEvents: 'none'
+                }
+              }) : null,
+              // For Sure items
+              surePacked.placed.map(function (item) {
+                return renderPlacedItem(item, sureTop + item.lane * (laneH + laneGap));
+              }),
+              // Planned items
+              planPacked.placed.map(function (item) {
+                return renderPlacedItem(item, planTop + item.lane * (laneH + laneGap));
+              })
+            )
           )
         );
       }
@@ -4297,21 +4439,29 @@ data:
         return h('div', {
           style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 8px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
         },
-          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', borderBottom: '1px solid ' + t.line, paddingBottom: '4px', overflow: 'hidden' } },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+          h('div', { style: { flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '8px', borderBottom: '1px solid ' + t.line, paddingBottom: '6px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 } },
               h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Parking Lot'),
-              renderStatusBadge(items.length + ' ideas', t.surfaceRaised, t.muted, '9999px'),
+              renderStatusBadge(items.length + ' ideas', t.surfaceRaised, t.ink, '9999px'),
               lockedCount > 0 ? h('span', {
-                style: { display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: MONO_FONT, fontSize: '9px', color: t.muted, background: t.surfaceRaised, borderRadius: '9999px', padding: '2px 7px', whiteSpace: 'nowrap' }
+                style: { display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: UI_FONT, fontSize: '10.5px', fontWeight: 500, color: t.ink, background: t.surfaceRaised, border: '1px solid ' + t.line, borderRadius: '9999px', padding: '2px 8px', whiteSpace: 'nowrap' }
               },
-                renderLucideIcon('lock', 9),
+                renderLucideIcon('lock', 11),
                 lockedCount + ' prerequisite not met'
               ) : null
             ),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, overflow: 'hidden' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
               catNames.map(function (cn) {
-                return h('span', { key: cn, style: { display: 'inline-flex', alignItems: 'center', gap: '4px', fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap' } },
-                  h('span', { style: { width: '7px', height: '7px', borderRadius: '2px', background: catStyleMap[cn].dot, display: 'inline-block' } }),
+                return h('span', {
+                  key: cn,
+                  style: {
+                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                    fontFamily: UI_FONT, fontSize: '11px', fontWeight: 500, color: t.ink,
+                    background: catStyleMap[cn].bg, border: '1px solid ' + catStyleMap[cn].border,
+                    borderRadius: '4px', padding: '2px 8px', whiteSpace: 'nowrap'
+                  }
+                },
+                  h('span', { style: { width: '8px', height: '8px', borderRadius: '2px', background: catStyleMap[cn].dot, display: 'inline-block', flexShrink: 0 } }),
                   cn
                 );
               })
