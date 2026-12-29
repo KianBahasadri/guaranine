@@ -829,7 +829,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.14.1"
+        "version": "0.15.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -2612,10 +2612,13 @@ data:
         );
       }
 
-      function extractTableRows(series) {
+      function extractTableRows(series, refId) {
         var rows = [];
         for (var s = 0; s < series.length; s++) {
           var frame = series[s];
+          if (refId && frame.refId && frame.refId !== refId) {
+            continue;
+          }
           var fields = frame.fields || [];
           if (!fields.length || !frame.length) {
             continue;
@@ -4166,6 +4169,730 @@ data:
               p.prototypes ? h('div', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Test: ' + p.prototypes) : null
             );
           }))
+        );
+      }
+
+      // ---- Generic data-free Finance panel modes (dark-cockpit, private inline CSV) ----
+      function finNum(val) {
+        if (val === null || val === undefined || val === '') { return null; }
+        var n = Number(val);
+        return isFinite(n) ? n : null;
+      }
+
+      function finBool(val) {
+        if (val === true || val === 1) { return true; }
+        var s = String(val || '').trim().toLowerCase();
+        return s === 'true' || s === '1' || s === 'yes';
+      }
+
+      function finMoney(val, currency) {
+        var n = finNum(val);
+        if (n === null) { return '\u2014'; }
+        var formatted = n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (currency === 'USD') { return '$' + formatted; }
+        return (currency ? (currency + ' ') : '') + formatted;
+      }
+
+      function finShortBytes(bytes) {
+        var n = finNum(bytes);
+        if (n === null || n < 0) { return '\u2014'; }
+        if (n >= 1e12) { return (n / 1e12).toFixed(2) + ' TB'; }
+        if (n >= 1e9) { return (n / 1e9).toFixed(1) + ' GB'; }
+        if (n >= 1e6) { return (n / 1e6).toFixed(1) + ' MB'; }
+        if (n >= 1e3) { return Math.round(n / 1e3) + ' KB'; }
+        return Math.round(n) + ' B';
+      }
+
+      function finSvgArcPath(cx, cy, rOuter, rInner, a0, a1) {
+        var span = a1 - a0;
+        if (span >= Math.PI * 2 - 0.0001) {
+          a1 = a0 + Math.PI * 2 - 0.0005;
+        }
+        var large = (a1 - a0) > Math.PI ? 1 : 0;
+        var x0o = cx + Math.cos(a0) * rOuter;
+        var y0o = cy + Math.sin(a0) * rOuter;
+        var x1o = cx + Math.cos(a1) * rOuter;
+        var y1o = cy + Math.sin(a1) * rOuter;
+        var x1i = cx + Math.cos(a1) * rInner;
+        var y1i = cy + Math.sin(a1) * rInner;
+        var x0i = cx + Math.cos(a0) * rInner;
+        var y0i = cy + Math.sin(a0) * rInner;
+        return [
+          'M', x0o.toFixed(2), y0o.toFixed(2),
+          'A', rOuter.toFixed(2), rOuter.toFixed(2), 0, large, 1, x1o.toFixed(2), y1o.toFixed(2),
+          'L', x1i.toFixed(2), y1i.toFixed(2),
+          'A', rInner.toFixed(2), rInner.toFixed(2), 0, large, 0, x0i.toFixed(2), y0i.toFixed(2),
+          'Z'
+        ].join(' ');
+      }
+
+      // 1. Expenses: muted dark-cockpit donut + ranked category bars
+      function renderFinanceExpensesPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var currency = String(options.currency || 'CAD').trim().toUpperCase();
+        var period = String(options.period || '').trim();
+        var coverage = String(options.coverage || '').trim();
+        var daysElapsed = finNum(options.daysElapsed) || 0;
+        var raw = extractTableRows(series);
+        var rows = [];
+        var total = 0;
+        for (var i = 0; i < raw.length; i++) {
+          var cat = String(raw[i].category || raw[i].name || '').trim();
+          var amt = finNum(raw[i].amount);
+          if (cat && amt !== null && amt > 0) {
+            rows.push({ category: cat, amount: amt });
+            total += amt;
+          }
+        }
+        rows.sort(function (a, b) { return b.amount - a.amount; });
+
+        if (!rows.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No expense data available.');
+        }
+
+        var palette = light
+          ? ['#4d6670', '#596970', '#6c7c82', '#3f5760', '#778287', '#384c54', '#526269', '#2e4148', '#64767c', '#47595f']
+          : ['#66777e', '#55757e', '#76878e', '#4b6871', '#849094', '#405860', '#5f6f76', '#384b52', '#70848a', '#4d6066'];
+        var maxAmt = rows[0].amount || 1;
+        var hdrH = 26;
+        var footH = 16;
+        var bodyH = Math.max(80, height - hdrH - footH - 12);
+        var donutColW = Math.max(116, Math.min(Math.round(width * 0.42), bodyH + 16));
+        var size = Math.max(92, Math.min(donutColW - 8, bodyH - 4));
+        var cx = size / 2;
+        var cy = size / 2;
+        var rOuter = size * 0.46;
+        var rInner = size * 0.31;
+
+        var allModalEntries = rows.map(function (r) {
+          return { label: r.category, value: finMoney(r.amount, currency) + ' (' + ((r.amount / total) * 100).toFixed(1) + '%)', severity: 'nominal' };
+        });
+        var periodMeta = [period, coverage].filter(Boolean).join(' \u00b7 ');
+        var angle = -Math.PI / 2;
+        var slices = rows.map(function (r, idx) {
+          var share = r.amount / total;
+          var a0 = angle;
+          var a1 = angle + share * Math.PI * 2;
+          angle = a1;
+          var color = palette[idx % palette.length];
+          var pace = daysElapsed > 0 ? (r.amount / daysElapsed) : null;
+          var ttRows = [
+            { label: 'Amount', value: finMoney(r.amount, currency) },
+            { label: 'Share', value: (share * 100).toFixed(1) + '%' }
+          ];
+          if (pace !== null) {
+            ttRows.push({ label: 'Daily Pace', value: finMoney(pace, currency) + '/d' });
+          }
+          if (periodMeta) {
+            ttRows.push({ label: 'Coverage', value: periodMeta });
+          }
+          var handlers = hoverApi.custom(
+            { kind: 'health', title: r.category, badge: (share * 100).toFixed(1) + '%', severity: 'nominal', rows: ttRows, note: 'Click for full expense breakdown.' },
+            {
+              title: r.category,
+              subtitle: periodMeta || 'Posted net expenses',
+              badge: (share * 100).toFixed(1) + '%',
+              severity: 'nominal',
+              rows: ttRows,
+              bars: [{ label: 'Share of Total', valueText: (share * 100).toFixed(1) + '%', pct: share * 100, color: t.controlSelected }],
+              items: { heading: 'All Categories (' + rows.length + ')', entries: allModalEntries }
+            }
+          );
+          return { r: r, share: share, a0: a0, a1: a1, color: color, handlers: handlers };
+        });
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 4px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+        },
+          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Expenses'),
+              periodMeta ? renderStatusBadge(periodMeta, t.surfaceRaised, coverage.toLowerCase().indexOf('partial') >= 0 ? t.caution : t.muted, '9999px') : null
+            ),
+            h('span', { style: { fontFamily: MONO_FONT, fontSize: '11px', fontWeight: 600, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, finMoney(total, currency))
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden' } },
+            // Donut SVG
+            h('div', { style: { width: donutColW + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' } },
+              h('svg', { width: size, height: size, viewBox: '0 0 ' + size + ' ' + size, style: { display: 'block' } },
+                slices.map(function (sl, idx) {
+                  return h('path', {
+                    key: 'arc-' + idx,
+                    d: finSvgArcPath(cx, cy, rOuter, rInner, sl.a0, sl.a1),
+                    fill: sl.color,
+                    stroke: t.surface,
+                    strokeWidth: 1.5,
+                    style: { cursor: 'pointer', transition: 'opacity 100ms ease' },
+                    onMouseEnter: sl.handlers.onMouseEnter,
+                    onMouseMove: sl.handlers.onMouseMove,
+                    onMouseLeave: sl.handlers.onMouseLeave,
+                    onClick: sl.handlers.onClick
+                  });
+                })
+              ),
+              h('div', { style: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', textAlign: 'center', padding: '0 10px' } },
+                h('div', { style: { fontFamily: MONO_FONT, fontSize: size < 120 ? '10.5px' : '12px', fontWeight: 700, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 } },
+                  total >= 1000 ? (total.toLocaleString(undefined, { maximumFractionDigits: 0 })) : total.toFixed(0)
+                ),
+                h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, lineHeight: 1.2, marginTop: '1px' } }, currency + ' \u00b7 ' + rows.length + ' cat')
+              )
+            ),
+            // Ranked category bars
+            h('div', { style: { flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px', overflowY: 'auto' } },
+              slices.map(function (sl, idx) {
+                var pctBar = (sl.r.amount / maxAmt) * 100;
+                return h('div', {
+                  key: 'cat-' + idx,
+                  onMouseEnter: sl.handlers.onMouseEnter,
+                  onMouseMove: sl.handlers.onMouseMove,
+                  onMouseLeave: sl.handlers.onMouseLeave,
+                  onClick: sl.handlers.onClick,
+                  style: {
+                    position: 'relative',
+                    height: rows.length <= 8 ? '21px' : '18px',
+                    flexShrink: 0,
+                    borderRadius: '4px',
+                    overflow: 'hidden',
+                    background: t.surfaceRaised,
+                    border: '1px solid ' + t.line,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0 7px',
+                    gap: '8px'
+                  }
+                },
+                  h('div', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: pctBar.toFixed(1) + '%', background: sl.color, opacity: light ? 0.22 : 0.28, pointerEvents: 'none' } }),
+                  h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+                    h('span', { style: { width: '6px', height: '6px', borderRadius: '2px', background: sl.color, flexShrink: 0 } }),
+                    h('span', { style: { fontSize: '11px', color: t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, sl.r.category)
+                  ),
+                  h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', fontSize: '10.5px' } },
+                    h('span', { style: { color: t.inkStrong, fontWeight: 500 } }, sl.r.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
+                    h('span', { style: { color: t.muted, width: '34px', textAlign: 'right', fontSize: '9.5px' } }, (sl.share * 100).toFixed(1) + '%')
+                  )
+                );
+              })
+            )
+          ),
+          h('div', { style: { height: footH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint } },
+            h('span', null, 'Posted net expenses \u00b7 transfers & income excluded'),
+            daysElapsed > 0 ? h('span', null, finMoney(total / daysElapsed, currency) + '/d pace') : null
+          )
+        );
+      }
+
+      // 2. Subscriptions & Renewals: urgency-sorted compact rows with per-currency totals
+      function renderFinanceSubscriptionsPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var raw = extractTableRows(series);
+        var sevRank = { danger: 0, caution: 1, nominal: 2 };
+        var rows = raw.map(function (r) {
+          var sev = String(r.severity || 'nominal').trim().toLowerCase();
+          if (sevRank[sev] === undefined) { sev = 'nominal'; }
+          var days = finNum(r.days_until);
+          var amt = finNum(r.amount);
+          return {
+            name: String(r.name || '').trim(),
+            kind: String(r.kind || '').trim(),
+            cadence: String(r.cadence || '').trim(),
+            amount: amt,
+            currency: String(r.currency || '').trim().toUpperCase(),
+            nextDate: String(r.next_date || '').trim(),
+            daysUntil: days,
+            status: String(r.status || '').trim(),
+            severity: sev,
+            detail: String(r.detail || '').trim()
+          };
+        }).filter(function (r) { return !!r.name; });
+
+        rows.sort(function (a, b) {
+          if (sevRank[a.severity] !== sevRank[b.severity]) { return sevRank[a.severity] - sevRank[b.severity]; }
+          var ad = a.daysUntil !== null ? a.daysUntil : 99999;
+          var bd = b.daysUntil !== null ? b.daysUntil : 99999;
+          if (ad !== bd) { return ad - bd; }
+          return a.name.localeCompare(b.name);
+        });
+
+        if (!rows.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No subscription data available.');
+        }
+
+        var urgentCount = 0;
+        var hasDanger = false;
+        var monthlyByCurrency = {};
+        for (var i = 0; i < rows.length; i++) {
+          var rr = rows[i];
+          if (rr.severity === 'danger') { hasDanger = true; }
+          if (rr.severity !== 'nominal' || (rr.daysUntil !== null && rr.daysUntil <= 14)) {
+            urgentCount += 1;
+          }
+          if (rr.amount !== null && rr.currency && rr.cadence.toLowerCase().indexOf('month') >= 0) {
+            monthlyByCurrency[rr.currency] = (monthlyByCurrency[rr.currency] || 0) + rr.amount;
+          }
+        }
+        var curTotals = Object.keys(monthlyByCurrency).sort().map(function (cur) {
+          return finMoney(monthlyByCurrency[cur], cur) + '/mo';
+        });
+        var urgentSev = hasDanger ? 'danger' : (urgentCount > 0 ? 'caution' : 'nominal');
+        var urgentSt = sevStyle(urgentSev, t);
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 6px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+        },
+          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Subscriptions & Renewals'),
+              urgentCount > 0 ? renderStatusBadge(urgentCount + ' action', urgentSt.bg, urgentSt.color, urgentSt.radius) : null
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
+              curTotals.map(function (ct) {
+                return h('span', { key: ct, style: { fontFamily: MONO_FONT, fontSize: '10px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, ct);
+              })
+            )
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' } },
+            rows.map(function (r, idx) {
+              var st = sevStyle(r.severity, t);
+              var isNom = r.severity === 'nominal';
+              var priceText = r.amount !== null ? (finMoney(r.amount, r.currency) + (r.cadence.toLowerCase().indexOf('month') >= 0 ? '/mo' : '')) : (r.status || r.kind);
+              var countdownText = null;
+              if (r.daysUntil !== null) {
+                var dLabel = r.daysUntil < 0 ? (Math.abs(r.daysUntil) + 'd ago') : (r.daysUntil === 0 ? 'Today' : (r.daysUntil + 'd'));
+                countdownText = r.status && r.severity !== 'nominal' ? (dLabel + ' \u00b7 ' + r.status) : dLabel;
+              } else if (r.severity !== 'nominal' && r.status) {
+                countdownText = r.status;
+              }
+              var ttRows = [
+                { label: 'Type', value: r.kind || '\u2014' },
+                { label: 'Cadence', value: r.cadence || '\u2014' },
+                { label: 'Cost / Plan', value: r.amount !== null ? finMoney(r.amount, r.currency) : (r.status || 'Unknown') }
+              ];
+              if (r.nextDate) {
+                ttRows.push({ label: 'Date', value: r.nextDate + (r.daysUntil !== null ? (' (' + r.daysUntil + 'd)') : '') });
+              }
+              var handlers = hoverApi.custom(
+                { kind: 'health', title: r.name, badge: countdownText || r.status || r.kind, severity: r.severity, rows: ttRows, note: r.detail || 'Click for subscription details.' },
+                {
+                  title: r.name,
+                  subtitle: [r.kind, r.cadence].filter(Boolean).join(' \u00b7 '),
+                  badge: r.status || r.kind,
+                  severity: r.severity,
+                  rows: ttRows,
+                  callout: r.detail ? { label: r.severity !== 'nominal' ? 'Action:' : 'Note:', text: r.detail, severity: r.severity } : null
+                }
+              );
+              return h('div', {
+                key: 'sub-' + idx,
+                onMouseEnter: handlers.onMouseEnter,
+                onMouseMove: handlers.onMouseMove,
+                onMouseLeave: handlers.onMouseLeave,
+                onClick: handlers.onClick,
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  padding: '4px 8px',
+                  flexShrink: 0,
+                  background: isNom ? t.surfaceRaised : st.bg,
+                  border: '1px solid ' + (isNom ? t.line : st.border),
+                  borderRadius: isNom ? '6px' : st.radius,
+                  cursor: 'pointer'
+                }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+                  h('span', { style: { fontSize: '11px', fontWeight: isNom ? 500 : 700, color: isNom ? t.ink : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.name),
+                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, [r.kind, r.cadence].filter(Boolean).join(' \u00b7 '))
+                ),
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 } },
+                  countdownText ? renderStatusBadge(countdownText, isNom ? t.surface : st.bg, isNom ? t.muted : st.color, isNom ? '9999px' : st.radius) : null,
+                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '10px', color: isNom ? t.muted : t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, priceText)
+                )
+              );
+            })
+          )
+        );
+      }
+
+      // 3. Cloud & AI Billing: Affine Billing Pace Map (SVG) + compact provider quota rows
+      function renderFinanceCloudBillingPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var period = String(options.period || '').trim();
+        var dayNow = finNum(options.day) || finNum(options.daysElapsed) || 0;
+        var daysInMonth = finNum(options.daysInMonth) || 31;
+        var provRaw = extractTableRows(series, 'A');
+        var histRaw = extractTableRows(series, 'B');
+
+        var providers = provRaw.map(function (r) {
+          return {
+            id: String(r.id || '').trim(),
+            code: String(r.code || r.id || '').trim().toUpperCase(),
+            name: String(r.name || r.id || '').trim(),
+            kind: String(r.kind || '').trim(),
+            currentVal: finNum(r.current_val),
+            capVal: finNum(r.cap_val),
+            forecastVal: finNum(r.forecast_val),
+            unit: String(r.unit || 'USD').trim().toUpperCase(),
+            pressurePct: Math.max(0, Math.min(120, finNum(r.pressure_pct) || 0)),
+            forecastPct: Math.max(0, Math.min(120, finNum(r.forecast_pct) || 0)),
+            balance: finNum(r.balance),
+            stale: finBool(r.stale),
+            status: String(r.status || '').trim(),
+            detail: String(r.detail || '').trim()
+          };
+        }).filter(function (p) { return !!p.name; });
+
+        if (!providers.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No cloud billing data available.');
+        }
+
+        var histByProv = {};
+        for (var hi = 0; hi < histRaw.length; hi++) {
+          var hr = histRaw[hi];
+          var pid = String(hr.provider || '').trim();
+          var hd = finNum(hr.day);
+          var hp = finNum(hr.pressure_pct);
+          if (pid && hd !== null && hp !== null) {
+            if (!histByProv[pid]) { histByProv[pid] = []; }
+            histByProv[pid].push({ day: hd, pct: Math.max(0, Math.min(105, hp)) });
+          }
+        }
+        Object.keys(histByProv).forEach(function (k) {
+          histByProv[k].sort(function (a, b) { return a.day - b.day; });
+          if (!dayNow && histByProv[k].length) {
+            var lastD = histByProv[k][histByProv[k].length - 1].day;
+            if (lastD > dayNow) { dayNow = lastD; }
+          }
+        });
+        if (!dayNow) { dayNow = daysInMonth; }
+
+        var usdMtd = 0;
+        var usdEom = 0;
+        var hasUsd = false;
+        for (var ui = 0; ui < providers.length; ui++) {
+          if (providers[ui].unit === 'USD' && providers[ui].currentVal !== null) {
+            usdMtd += providers[ui].currentVal;
+            usdEom += (providers[ui].forecastVal !== null ? providers[ui].forecastVal : providers[ui].currentVal);
+            hasUsd = true;
+          }
+        }
+
+        function provSev(p) {
+          if (p.forecastPct >= 95 || p.pressurePct >= 95) { return 'danger'; }
+          if (p.forecastPct >= 75 || p.pressurePct >= 75 || p.stale) { return 'caution'; }
+          return 'nominal';
+        }
+        function provValueStr(p) {
+          if (p.unit === 'USD') {
+            var c = p.currentVal !== null ? ('$' + p.currentVal.toFixed(2)) : '\u2014';
+            var cap = p.capVal !== null ? ('$' + p.capVal.toFixed(p.capVal % 1 === 0 ? 0 : 2)) : '\u2014';
+            return c + ' / ' + cap;
+          }
+          if (p.unit === 'MIN') {
+            return Math.round(p.currentVal || 0).toLocaleString() + ' / ' + Math.round(p.capVal || 0).toLocaleString() + 'm';
+          }
+          if (p.unit === 'BYTES') {
+            return finShortBytes(p.currentVal) + ' / ' + finShortBytes(p.capVal);
+          }
+          return p.pressurePct.toFixed(1) + '%';
+        }
+        function provHandlers(p) {
+          var sev = provSev(p);
+          var rows = [
+            { label: 'Kind', value: p.kind || '\u2014' },
+            { label: 'Current', value: provValueStr(p) + ' (' + p.pressurePct.toFixed(1) + '%)' },
+            { label: 'EOM Forecast', value: p.forecastPct.toFixed(1) + '%' + (p.unit === 'USD' && p.forecastVal !== null ? (' (' + finMoney(p.forecastVal, 'USD') + ')') : '') }
+          ];
+          if (p.balance !== null && p.unit === 'USD') {
+            rows.push({ label: 'Balance Left', value: finMoney(p.balance, 'USD') });
+          }
+          if (p.stale) {
+            rows.push({ label: 'Freshness', value: 'STALE' });
+          }
+          return hoverApi.custom(
+            { kind: 'health', title: p.name, badge: p.stale ? 'STALE' : (p.pressurePct.toFixed(1) + '%'), severity: sev, rows: rows, note: p.detail || 'Click for quota details.' },
+            {
+              title: p.name,
+              subtitle: [p.kind, p.status].filter(Boolean).join(' \u00b7 '),
+              badge: p.stale ? 'STALE' : (sev === 'danger' ? 'CRITICAL' : (sev === 'caution' ? 'WATCH' : 'OK')),
+              severity: sev,
+              rows: rows,
+              bars: [
+                { label: 'Current Cap Usage', valueText: p.pressurePct.toFixed(1) + '%', pct: Math.min(100, p.pressurePct), color: sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.controlSelected) },
+                { label: 'Projected EOM', valueText: p.forecastPct.toFixed(1) + '%', pct: Math.min(100, p.forecastPct), color: p.forecastPct >= 95 ? t.danger : (p.forecastPct >= 75 ? t.caution : t.controlSelected) }
+              ],
+              callout: p.stale ? { label: 'Stale Feed:', text: p.detail || 'Latest automated pull failed or is out of date.', severity: 'caution' } : null
+            }
+          );
+        }
+
+        var hdrH = 26;
+        var plotW = Math.max(180, Math.round((width - 28) * 0.48));
+        var plotH = Math.max(100, height - hdrH - 18);
+        var padL = 28;
+        var padR = 28;
+        var padT = 10;
+        var padB = 18;
+        var innerW = Math.max(40, plotW - padL - padR);
+        var innerH = Math.max(40, plotH - padT - padB);
+        var maxPctPlot = 100;
+        for (var mp = 0; mp < providers.length; mp++) {
+          if (providers[mp].pressurePct > maxPctPlot) { maxPctPlot = 100; }
+        }
+
+        function sx(d) {
+          var clamped = Math.max(1, Math.min(daysInMonth, d));
+          return padL + ((clamped - 1) / Math.max(1, daysInMonth - 1)) * innerW;
+        }
+        function sy(pct) {
+          var clamped = Math.max(0, Math.min(100, pct));
+          return padT + innerH - (clamped / maxPctPlot) * innerH;
+        }
+
+        // Build end-label positions with gentle collision avoidance
+        var endLabels = providers.map(function (p) {
+          var pts = histByProv[p.id] || [];
+          var lastPt = pts.length ? pts[pts.length - 1] : { day: dayNow, pct: p.pressurePct };
+          return { p: p, x: sx(daysInMonth) + 4, y: sy(p.forecastPct), lastX: sx(lastPt.day), lastY: sy(lastPt.pct) };
+        }).sort(function (a, b) { return a.y - b.y; });
+        for (var li = 1; li < endLabels.length; li++) {
+          if (endLabels[li].y - endLabels[li - 1].y < 10) {
+            endLabels[li].y = endLabels[li - 1].y + 10;
+          }
+        }
+
+        var sortedRows = providers.slice().sort(function (a, b) {
+          if (b.pressurePct !== a.pressurePct) { return b.pressurePct - a.pressurePct; }
+          return a.name.localeCompare(b.name);
+        });
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 6px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+        },
+          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Cloud & AI Billing'),
+              period ? renderStatusBadge(period + ' \u00b7 D' + dayNow + '/' + daysInMonth, t.surfaceRaised, t.muted, '9999px') : null
+            ),
+            hasUsd ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '10.5px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, 'USD ' + finMoney(usdMtd, 'USD') + ' \u00b7 ' + finMoney(usdEom, 'USD') + ' EOM') : null
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'stretch', gap: '10px', overflow: 'hidden' } },
+            // Left: Affine Billing Pace Map
+            h('div', { style: { width: plotW + 'px', flexShrink: 0, display: 'flex', alignItems: 'center' } },
+              h('svg', { width: plotW, height: plotH, viewBox: '0 0 ' + plotW + ' ' + plotH, style: { display: 'block', width: '100%', height: '100%' } },
+                // Horizontal gridlines (0%, 50%, 100%)
+                [0, 50, 100].map(function (tick) {
+                  var yy = sy(tick);
+                  return h('g', { key: 'g-' + tick },
+                    h('line', { x1: padL, y1: yy, x2: padL + innerW, y2: yy, stroke: t.line, strokeWidth: 1, strokeOpacity: tick === 50 ? 0.5 : 0.8 }),
+                    h('text', { x: padL - 4, y: yy + 3, textAnchor: 'end', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5 }, tick + '%')
+                  );
+                }),
+                // Linear pace reference diagonal
+                h('line', { x1: sx(1), y1: sy(0), x2: sx(daysInMonth), y2: sy(100), stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '3 4', strokeOpacity: 0.6 }),
+                // Today vertical line
+                h('line', { x1: sx(dayNow), y1: padT, x2: sx(dayNow), y2: padT + innerH, stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '2 3' }),
+                h('text', { x: sx(1), y: padT + innerH + 12, textAnchor: 'start', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8 }, 'D1'),
+                h('text', { x: sx(dayNow), y: padT + innerH + 12, textAnchor: 'middle', fill: t.muted, fontFamily: MONO_FONT, fontSize: 8 }, 'D' + dayNow),
+                h('text', { x: sx(daysInMonth), y: padT + innerH + 12, textAnchor: 'end', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8 }, 'D' + daysInMonth),
+                // Provider lines + EOM projections
+                providers.map(function (p) {
+                  var pts = histByProv[p.id] || [];
+                  var sev = provSev(p);
+                  var strokeColor = sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.controlSelected);
+                  var poly = pts.map(function (pt) { return sx(pt.day).toFixed(1) + ',' + sy(pt.pct).toFixed(1); }).join(' ');
+                  var lastPt = pts.length ? pts[pts.length - 1] : { day: dayNow, pct: p.pressurePct };
+                  var ph = provHandlers(p);
+                  return h('g', { key: 'pl-' + p.id, style: { cursor: 'pointer' }, onMouseEnter: ph.onMouseEnter, onMouseMove: ph.onMouseMove, onMouseLeave: ph.onMouseLeave, onClick: ph.onClick },
+                    pts.length > 1 ? h('polyline', { fill: 'none', stroke: strokeColor, strokeWidth: sev === 'nominal' ? 1.4 : 1.8, strokeOpacity: sev === 'nominal' ? 0.78 : 0.95, points: poly }) : null,
+                    h('line', {
+                      x1: sx(lastPt.day), y1: sy(lastPt.pct), x2: sx(daysInMonth), y2: sy(p.forecastPct),
+                      stroke: strokeColor, strokeWidth: 1.3, strokeDasharray: '3 3', strokeOpacity: 0.75
+                    }),
+                    h('circle', { cx: sx(lastPt.day), cy: sy(lastPt.pct), r: 2.3, fill: strokeColor })
+                  );
+                }),
+                // End-code labels
+                endLabels.map(function (el) {
+                  var sev = provSev(el.p);
+                  return h('text', {
+                    key: 'lbl-' + el.p.id,
+                    x: el.x, y: Math.max(padT + 7, Math.min(padT + innerH + 2, el.y + 3)),
+                    fill: sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.faint),
+                    fontFamily: MONO_FONT, fontSize: 8.2, fontWeight: 600,
+                    style: { pointerEvents: 'none' }
+                  }, el.p.code);
+                })
+              )
+            ),
+            // Right: compact provider quota rows
+            h('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '4px', overflowY: 'auto' } },
+              sortedRows.map(function (p) {
+                var sev = provSev(p);
+                var st = sevStyle(sev, t);
+                var isNom = sev === 'nominal';
+                var barColor = sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.controlSelected);
+                var ph = provHandlers(p);
+                return h('div', {
+                  key: 'pr-' + p.id,
+                  onMouseEnter: ph.onMouseEnter,
+                  onMouseMove: ph.onMouseMove,
+                  onMouseLeave: ph.onMouseLeave,
+                  onClick: ph.onClick,
+                  style: {
+                    display: 'flex', flexDirection: 'column', gap: '3px', padding: '5px 8px', flexShrink: 0,
+                    background: isNom ? t.surfaceRaised : st.bg,
+                    border: '1px solid ' + (isNom ? t.line : st.border),
+                    borderRadius: isNom ? '6px' : st.radius,
+                    cursor: 'pointer'
+                  }
+                },
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
+                      h('span', { style: { fontSize: '11px', fontWeight: 600, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, p.name),
+                      h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, textTransform: 'uppercase' } }, p.kind),
+                      p.stale ? renderStatusBadge('STALE', t.cautionSoft, t.caution, '4px') : null
+                    ),
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, provValueStr(p))
+                  ),
+                  h('div', { style: { position: 'relative', height: '5px', borderRadius: '9999px', background: t.canvas, overflow: 'hidden' } },
+                    h('div', { style: { height: '100%', width: Math.max(0, Math.min(100, p.pressurePct)).toFixed(1) + '%', background: barColor, opacity: 0.9 } }),
+                    p.forecastPct > 0 ? h('div', { style: { position: 'absolute', top: 0, bottom: 0, left: Math.max(0, Math.min(99, p.forecastPct)).toFixed(1) + '%', width: '1.5px', background: t.inkStrong, opacity: 0.65 } }) : null
+                  )
+                );
+              })
+            )
+          )
+        );
+      }
+
+      // 4. Spend-Cap Guardrails: ultra-dense tile grid sorted by uncapped risk
+      function renderFinanceSpendCapsPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var raw = extractTableRows(series);
+        var riskRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+        var items = raw.map(function (r) {
+          var risk = String(r.risk || 'LOW').trim().toUpperCase();
+          if (riskRank[risk] === undefined) { risk = 'LOW'; }
+          var capped = finBool(r.capped);
+          return {
+            provider: String(r.provider || r.name || '').trim(),
+            category: String(r.category || '').trim(),
+            risk: risk,
+            capped: capped,
+            mechanism: String(r.mechanism || '').trim(),
+            capNote: String(r.cap_note || '').trim(),
+            autoRecharge: String(r.auto_recharge || '').trim(),
+            action: String(r.action || '').trim(),
+            consoleUrl: String(r.console_url || '').trim()
+          };
+        }).filter(function (x) { return !!x.provider; });
+
+        items.sort(function (a, b) {
+          if (a.capped !== b.capped) { return a.capped ? 1 : -1; }
+          if (riskRank[a.risk] !== riskRank[b.risk]) { return riskRank[a.risk] - riskRank[b.risk]; }
+          return a.provider.localeCompare(b.provider);
+        });
+
+        if (!items.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No spend-cap ledger data available.');
+        }
+
+        var cappedCount = 0;
+        var critCount = 0;
+        var highCount = 0;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].capped) {
+            cappedCount += 1;
+          } else if (items[i].risk === 'CRITICAL') {
+            critCount += 1;
+          } else if (items[i].risk === 'HIGH') {
+            highCount += 1;
+          }
+        }
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 6px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+        },
+          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Spend-Cap Guardrails'),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 } },
+              renderStatusBadge(cappedCount + '/' + items.length + ' capped', t.surfaceRaised, t.muted, '9999px'),
+              critCount > 0 ? renderStatusBadge(critCount + ' CRIT', t.dangerSoft, t.danger, '0px') : null,
+              highCount > 0 ? renderStatusBadge(highCount + ' HIGH', t.cautionSoft, t.caution, '4px') : null
+            )
+          ),
+          h('div', {
+            style: {
+              flex: 1, minHeight: 0, overflowY: 'auto',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
+              gridAutoRows: 'minmax(42px, auto)',
+              gap: '4px',
+              alignContent: 'start'
+            }
+          },
+            items.map(function (it, idx) {
+              var sev = it.capped ? 'nominal' : (it.risk === 'CRITICAL' ? 'danger' : (it.risk === 'HIGH' ? 'caution' : 'nominal'));
+              var st = sevStyle(sev, t);
+              var isNom = sev === 'nominal';
+              var statusTag = it.capped ? 'CAPPED' : it.risk;
+              var ttRows = [
+                { label: 'Status', value: it.capped ? 'Capped' : 'Uncapped' },
+                { label: 'Risk', value: it.risk },
+                { label: 'Mechanism', value: it.mechanism || '\u2014' },
+                { label: 'Auto-Recharge', value: it.autoRecharge || 'Unverified' }
+              ];
+              if (it.capNote) {
+                ttRows.push({ label: 'Cap Note', value: it.capNote });
+              }
+              if (it.consoleUrl) {
+                ttRows.push({ label: 'Console', value: it.consoleUrl });
+              }
+              var handlers = hoverApi.custom(
+                { kind: 'health', title: it.provider, badge: statusTag, severity: sev, rows: ttRows, note: 'Click for recommended action & console link.' },
+                {
+                  title: it.provider,
+                  subtitle: it.category || 'Metered account',
+                  badge: statusTag,
+                  severity: sev,
+                  rows: ttRows,
+                  callout: it.action ? { label: it.capped ? 'Verified:' : 'Recommended:', text: it.action, severity: sev } : null
+                }
+              );
+              return h('div', {
+                key: 'sc-' + idx,
+                onMouseEnter: handlers.onMouseEnter,
+                onMouseMove: handlers.onMouseMove,
+                onMouseLeave: handlers.onMouseLeave,
+                onClick: handlers.onClick,
+                style: {
+                  padding: '5px 7px',
+                  background: isNom ? t.surfaceRaised : st.bg,
+                  border: '1px solid ' + (isNom ? t.line : st.border),
+                  borderRadius: isNom ? '6px' : st.radius,
+                  display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '3px',
+                  cursor: 'pointer', overflow: 'hidden', minWidth: 0
+                }
+              },
+                h('div', { style: { fontSize: '10.5px', fontWeight: 600, color: it.capped ? t.muted : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 } }, it.provider),
+                h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', minWidth: 0 } },
+                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', fontWeight: 600, color: isNom ? t.faint : st.color, letterSpacing: '0.04em', whiteSpace: 'nowrap' } }, statusTag),
+                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, it.category)
+                )
+              );
+            })
+          )
         );
       }
 
@@ -5988,6 +6715,14 @@ data:
           content = renderGoalsMatrixPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'goals-odyssey') {
           content = renderGoalsOdysseyPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'finance-expenses') {
+          content = renderFinanceExpensesPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'finance-subscriptions') {
+          content = renderFinanceSubscriptionsPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'finance-cloud-billing') {
+          content = renderFinanceCloudBillingPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'finance-spend-caps') {
+          content = renderFinanceSpendCapsPanel(series, props.width, props.height, hoverApi, options, light);
         } else {
           var nodes = buildClusterModel(series);
           if (!nodes.length) {
@@ -6036,9 +6771,38 @@ data:
                 { value: 'goals-waves', label: 'Goals: Rolling Waves' },
                 { value: 'goals-tracks', label: 'Goals: Active Tracks' },
                 { value: 'goals-matrix', label: 'Goals: Resource Matrix' },
-                { value: 'goals-odyssey', label: 'Goals: Odyssey Paths' }
+                { value: 'goals-odyssey', label: 'Goals: Odyssey Paths' },
+                { value: 'finance-expenses', label: 'Finance: Expenses' },
+                { value: 'finance-subscriptions', label: 'Finance: Subscriptions' },
+                { value: 'finance-cloud-billing', label: 'Finance: Cloud & AI Billing' },
+                { value: 'finance-spend-caps', label: 'Finance: Spend-Cap Guardrails' }
               ]
             }
+          })
+          .addTextInput({
+            path: 'currency',
+            name: 'Currency (Finance)',
+            defaultValue: 'CAD'
+          })
+          .addTextInput({
+            path: 'period',
+            name: 'Period label (Finance)',
+            defaultValue: ''
+          })
+          .addTextInput({
+            path: 'coverage',
+            name: 'Coverage label (Finance)',
+            defaultValue: ''
+          })
+          .addNumberInput({
+            path: 'daysElapsed',
+            name: 'Days elapsed (Finance)',
+            defaultValue: 0
+          })
+          .addNumberInput({
+            path: 'daysInMonth',
+            name: 'Days in month (Finance)',
+            defaultValue: 31
           })
           .addTextInput({
             path: 'northStar',
