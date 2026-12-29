@@ -442,7 +442,7 @@ data:
         },
         {
           "id": 3, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
-          "gridPos": {"x": 0, "y": 18, "w": 24, "h": 4},
+          "gridPos": {"x": 0, "y": 18, "w": 24, "h": 3},
           "targets": [],
           "options": {
             "mode": "weekly-report",
@@ -841,7 +841,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.18.2"
+        "version": "0.18.3"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4598,12 +4598,14 @@ data:
             h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
               h('span', { style: { color: t.muted, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('file-text', 14)),
               h('span', { style: { fontSize: '12px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Weekly Report'),
-              renderStatusBadge(domain, t.surfaceRaised, t.muted, '9999px'),
               renderStatusBadge(rDate || rStatus, t.surfaceRaised, isPending ? t.faint : t.muted, '9999px')
             ),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 } },
               h('button', {
                 type: 'button',
+                onMouseEnter: openHandlers.onMouseEnter,
+                onMouseMove: openHandlers.onMouseMove,
+                onMouseLeave: openHandlers.onMouseLeave,
                 onClick: openHandlers.onClick,
                 style: {
                   background: t.actionPrimary, border: '1px solid ' + t.lineStrong, color: t.inkStrong,
@@ -4625,29 +4627,7 @@ data:
           ),
           h('div', {
             style: { fontSize: '11px', color: t.muted, fontFamily: UI_FONT, lineHeight: 1.35, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
-          }, rSummary),
-          highlights.length ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', overflow: 'hidden' } },
-            highlights.map(function (hl, idx) {
-              var st = sevStyle(hl.severity, t);
-              var isNom = hl.severity === 'nominal';
-              var hh = hoverApi.custom(
-                { kind: 'health', title: hl.title, badge: hl.section || 'SECTION', severity: hl.severity, rows: [{ label: 'Section', value: hl.section || '\u2014' }], note: hl.detail },
-                reportModal
-              );
-              return h('span', {
-                key: 'hl-' + idx,
-                onMouseEnter: hh.onMouseEnter, onMouseMove: hh.onMouseMove, onMouseLeave: hh.onMouseLeave, onClick: hh.onClick,
-                style: {
-                  display: 'inline-flex', alignItems: 'center', gap: '4px',
-                  padding: '2px 7px', borderRadius: isNom ? '4px' : st.radius,
-                  background: isNom ? t.surfaceRaised : st.bg,
-                  border: '1px solid ' + (isNom ? t.line : st.border),
-                  color: isNom ? t.ink : st.color,
-                  fontSize: '9.5px', fontFamily: MONO_FONT, cursor: 'pointer', whiteSpace: 'nowrap'
-                }
-              }, (hl.section ? (hl.section + ': ') : '') + hl.title);
-            })
-          ) : null
+          }, rSummary)
         );
       }
 
