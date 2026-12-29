@@ -841,7 +841,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.18.1"
+        "version": "0.18.2"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4173,14 +4173,14 @@ data:
               maxWidth: '260px',
               display: 'inline-flex',
               alignItems: 'center',
-              padding: '0 7px',
-              borderRadius: '4px',
-              background: t.actionPrimary,
-              border: '1px solid ' + t.lineStrong,
-              color: t.inkStrong,
-              fontSize: '10px',
-              fontWeight: 600,
+              padding: '0 2px',
+              background: 'transparent',
+              border: 'none',
+              color: ev.certain ? t.inkStrong : t.ink,
+              fontSize: '10.5px',
+              fontWeight: ev.certain ? 600 : 500,
               fontFamily: UI_FONT,
+              textShadow: light ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.75)',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -4198,10 +4198,12 @@ data:
                 onMouseEnter: eh.onMouseEnter, onMouseMove: eh.onMouseMove, onMouseLeave: eh.onMouseLeave, onClick: eh.onClick,
                 style: {
                   position: 'absolute',
-                  left: (item.x0 - 4) + 'px',
-                  top: (midY - 4) + 'px',
-                  width: '8px', height: '8px',
-                  background: t.inkStrong,
+                  left: (item.x0 - 3.5) + 'px',
+                  top: (midY - 3.5) + 'px',
+                  width: '7px', height: '7px',
+                  background: ev.certain ? t.inkStrong : t.surface,
+                  border: ev.certain ? 'none' : ('1.5px solid ' + t.lineStrong),
+                  boxSizing: 'border-box',
                   transform: 'rotate(45deg)',
                   borderRadius: '1px',
                   cursor: 'pointer',
@@ -4284,6 +4286,10 @@ data:
               renderStatusBadge(rangeLabel, t.surfaceRaised, t.ink, '9999px')
             ),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, fontFamily: UI_FONT, fontSize: '10.5px', color: t.ink } },
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } },
+                h('span', { style: { width: '7px', height: '7px', background: t.inkStrong, transform: 'rotate(45deg)', borderRadius: '1px', display: 'inline-block' } }),
+                'Date'
+              ),
               h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } },
                 h('span', { style: { width: '11px', height: '9px', background: t.actionPrimary, border: '1px solid ' + t.inkStrong, borderRadius: '2px', display: 'inline-block' } }),
                 'For Sure (' + sureItems.length + ')'
