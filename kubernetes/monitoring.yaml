@@ -829,7 +829,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.15.0"
+        "version": "0.16.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4226,53 +4226,142 @@ data:
         ].join(' ');
       }
 
-      // 1. Expenses: muted dark-cockpit donut + ranked category bars
+      // 1. Consolidated Expenses: Categories (A) + Subscriptions & Renewals (B) + Cloud & AI Quotas (C)
       function renderFinanceExpensesPanel(series, width, height, hoverApi, options, light) {
         var t = getTokens(light);
         var currency = String(options.currency || 'CAD').trim().toUpperCase();
         var period = String(options.period || '').trim();
         var coverage = String(options.coverage || '').trim();
         var daysElapsed = finNum(options.daysElapsed) || 0;
-        var raw = extractTableRows(series);
-        var rows = [];
-        var total = 0;
-        for (var i = 0; i < raw.length; i++) {
-          var cat = String(raw[i].category || raw[i].name || '').trim();
-          var amt = finNum(raw[i].amount);
+        var billingPeriod = String(options.billingPeriod || '').trim();
+
+        // Target A: categorized expenses (fallback to all rows if only 1 frame exists)
+        var catRaw = extractTableRows(series, 'A');
+        if (!catRaw.length && series.length === 1) {
+          catRaw = extractTableRows(series);
+        }
+        var catRows = [];
+        var catTotal = 0;
+        for (var i = 0; i < catRaw.length; i++) {
+          var cat = String(catRaw[i].category || catRaw[i].name || '').trim();
+          var amt = finNum(catRaw[i].amount);
           if (cat && amt !== null && amt > 0) {
-            rows.push({ category: cat, amount: amt });
-            total += amt;
+            catRows.push({ category: cat, amount: amt });
+            catTotal += amt;
           }
         }
-        rows.sort(function (a, b) { return b.amount - a.amount; });
+        catRows.sort(function (a, b) { return b.amount - a.amount; });
 
-        if (!rows.length) {
+        // Target B: subscriptions & renewals
+        var sevRank = { danger: 0, caution: 1, nominal: 2 };
+        var subRows = extractTableRows(series, 'B').map(function (r) {
+          var sev = String(r.severity || 'nominal').trim().toLowerCase();
+          if (sevRank[sev] === undefined) { sev = 'nominal'; }
+          return {
+            name: String(r.name || '').trim(),
+            kind: String(r.kind || '').trim(),
+            cadence: String(r.cadence || '').trim(),
+            amount: finNum(r.amount),
+            currency: String(r.currency || '').trim().toUpperCase(),
+            nextDate: String(r.next_date || '').trim(),
+            daysUntil: finNum(r.days_until),
+            status: String(r.status || '').trim(),
+            severity: sev,
+            detail: String(r.detail || '').trim()
+          };
+        }).filter(function (r) { return !!r.name; });
+        subRows.sort(function (a, b) {
+          if (sevRank[a.severity] !== sevRank[b.severity]) { return sevRank[a.severity] - sevRank[b.severity]; }
+          var ad = a.daysUntil !== null ? a.daysUntil : 99999;
+          var bd = b.daysUntil !== null ? b.daysUntil : 99999;
+          if (ad !== bd) { return ad - bd; }
+          return a.name.localeCompare(b.name);
+        });
+
+        // Target C: cloud & AI billing quotas
+        var provRows = extractTableRows(series, 'C').map(function (r) {
+          return {
+            id: String(r.id || '').trim(),
+            code: String(r.code || r.id || '').trim().toUpperCase(),
+            name: String(r.name || r.id || '').trim(),
+            kind: String(r.kind || '').trim(),
+            currentVal: finNum(r.current_val),
+            capVal: finNum(r.cap_val),
+            forecastVal: finNum(r.forecast_val),
+            unit: String(r.unit || 'USD').trim().toUpperCase(),
+            pressurePct: Math.max(0, Math.min(120, finNum(r.pressure_pct) || 0)),
+            forecastPct: Math.max(0, Math.min(120, finNum(r.forecast_pct) || 0)),
+            balance: finNum(r.balance),
+            stale: finBool(r.stale),
+            status: String(r.status || '').trim(),
+            detail: String(r.detail || '').trim()
+          };
+        }).filter(function (p) { return !!p.name; });
+        provRows.sort(function (a, b) {
+          if (b.pressurePct !== a.pressurePct) { return b.pressurePct - a.pressurePct; }
+          return a.name.localeCompare(b.name);
+        });
+
+        if (!catRows.length && !subRows.length && !provRows.length) {
           return h('div', {
             style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
           }, 'No expense data available.');
         }
 
+        // Separate per-currency summaries (never sum across currencies)
+        var urgentCount = 0;
+        var hasDanger = false;
+        var subMonthlyByCur = {};
+        for (var si = 0; si < subRows.length; si++) {
+          var sr = subRows[si];
+          if (sr.severity === 'danger') { hasDanger = true; }
+          if (sr.severity !== 'nominal' || (sr.daysUntil !== null && sr.daysUntil <= 14)) {
+            urgentCount += 1;
+          }
+          if (sr.amount !== null && sr.currency && sr.cadence.toLowerCase().indexOf('month') >= 0) {
+            subMonthlyByCur[sr.currency] = (subMonthlyByCur[sr.currency] || 0) + sr.amount;
+          }
+        }
+        var subCurTotals = Object.keys(subMonthlyByCur).sort().map(function (cur) {
+          return finMoney(subMonthlyByCur[cur], cur) + '/mo';
+        });
+        var urgentSev = hasDanger ? 'danger' : (urgentCount > 0 ? 'caution' : 'nominal');
+        var urgentSt = sevStyle(urgentSev, t);
+
+        var usdMtd = 0;
+        var usdEom = 0;
+        var hasUsd = false;
+        for (var ui = 0; ui < provRows.length; ui++) {
+          if (provRows[ui].unit === 'USD' && provRows[ui].currentVal !== null) {
+            usdMtd += provRows[ui].currentVal;
+            usdEom += (provRows[ui].forecastVal !== null ? provRows[ui].forecastVal : provRows[ui].currentVal);
+            hasUsd = true;
+          }
+        }
+
         var palette = light
           ? ['#4d6670', '#596970', '#6c7c82', '#3f5760', '#778287', '#384c54', '#526269', '#2e4148', '#64767c', '#47595f']
           : ['#66777e', '#55757e', '#76878e', '#4b6871', '#849094', '#405860', '#5f6f76', '#384b52', '#70848a', '#4d6066'];
-        var maxAmt = rows[0].amount || 1;
-        var hdrH = 26;
-        var footH = 16;
-        var bodyH = Math.max(80, height - hdrH - footH - 12);
-        var donutColW = Math.max(116, Math.min(Math.round(width * 0.42), bodyH + 16));
-        var size = Math.max(92, Math.min(donutColW - 8, bodyH - 4));
-        var cx = size / 2;
-        var cy = size / 2;
-        var rOuter = size * 0.46;
-        var rInner = size * 0.31;
 
-        var allModalEntries = rows.map(function (r) {
-          return { label: r.category, value: finMoney(r.amount, currency) + ' (' + ((r.amount / total) * 100).toFixed(1) + '%)', severity: 'nominal' };
-        });
         var periodMeta = [period, coverage].filter(Boolean).join(' \u00b7 ');
+        var hdrH = 26;
+        var colCount = (catRows.length ? 1 : 0) + (subRows.length ? 1 : 0) + (provRows.length ? 1 : 0);
+        var colGap = 10;
+        var catColEstW = catRows.length ? Math.round((width - 28 - colGap * (colCount - 1)) * (1.35 / (1.35 + (subRows.length ? 1.15 : 0) + (provRows.length ? 0.95 : 0)))) : 0;
+        var bodyH = Math.max(84, height - hdrH - 18);
+        var donutSize = Math.max(82, Math.min(Math.round(catColEstW * 0.34), bodyH - 22, 160));
+        var cx = donutSize / 2;
+        var cy = donutSize / 2;
+        var rOuter = donutSize * 0.46;
+        var rInner = donutSize * 0.31;
+        var maxCatAmt = catRows.length ? (catRows[0].amount || 1) : 1;
+
+        var allModalEntries = catRows.map(function (r) {
+          return { label: r.category, value: finMoney(r.amount, currency) + ' (' + ((r.amount / catTotal) * 100).toFixed(1) + '%)', severity: 'nominal' };
+        });
         var angle = -Math.PI / 2;
-        var slices = rows.map(function (r, idx) {
-          var share = r.amount / total;
+        var slices = catRows.map(function (r, idx) {
+          var share = r.amount / catTotal;
           var a0 = angle;
           var a1 = angle + share * Math.PI * 2;
           angle = a1;
@@ -4297,293 +4386,11 @@ data:
               severity: 'nominal',
               rows: ttRows,
               bars: [{ label: 'Share of Total', valueText: (share * 100).toFixed(1) + '%', pct: share * 100, color: t.controlSelected }],
-              items: { heading: 'All Categories (' + rows.length + ')', entries: allModalEntries }
+              items: { heading: 'All Categories (' + catRows.length + ')', entries: allModalEntries }
             }
           );
           return { r: r, share: share, a0: a0, a1: a1, color: color, handlers: handlers };
         });
-
-        return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 4px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
-        },
-          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
-              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Expenses'),
-              periodMeta ? renderStatusBadge(periodMeta, t.surfaceRaised, coverage.toLowerCase().indexOf('partial') >= 0 ? t.caution : t.muted, '9999px') : null
-            ),
-            h('span', { style: { fontFamily: MONO_FONT, fontSize: '11px', fontWeight: 600, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, finMoney(total, currency))
-          ),
-          h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden' } },
-            // Donut SVG
-            h('div', { style: { width: donutColW + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' } },
-              h('svg', { width: size, height: size, viewBox: '0 0 ' + size + ' ' + size, style: { display: 'block' } },
-                slices.map(function (sl, idx) {
-                  return h('path', {
-                    key: 'arc-' + idx,
-                    d: finSvgArcPath(cx, cy, rOuter, rInner, sl.a0, sl.a1),
-                    fill: sl.color,
-                    stroke: t.surface,
-                    strokeWidth: 1.5,
-                    style: { cursor: 'pointer', transition: 'opacity 100ms ease' },
-                    onMouseEnter: sl.handlers.onMouseEnter,
-                    onMouseMove: sl.handlers.onMouseMove,
-                    onMouseLeave: sl.handlers.onMouseLeave,
-                    onClick: sl.handlers.onClick
-                  });
-                })
-              ),
-              h('div', { style: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', textAlign: 'center', padding: '0 10px' } },
-                h('div', { style: { fontFamily: MONO_FONT, fontSize: size < 120 ? '10.5px' : '12px', fontWeight: 700, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 } },
-                  total >= 1000 ? (total.toLocaleString(undefined, { maximumFractionDigits: 0 })) : total.toFixed(0)
-                ),
-                h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, lineHeight: 1.2, marginTop: '1px' } }, currency + ' \u00b7 ' + rows.length + ' cat')
-              )
-            ),
-            // Ranked category bars
-            h('div', { style: { flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px', overflowY: 'auto' } },
-              slices.map(function (sl, idx) {
-                var pctBar = (sl.r.amount / maxAmt) * 100;
-                return h('div', {
-                  key: 'cat-' + idx,
-                  onMouseEnter: sl.handlers.onMouseEnter,
-                  onMouseMove: sl.handlers.onMouseMove,
-                  onMouseLeave: sl.handlers.onMouseLeave,
-                  onClick: sl.handlers.onClick,
-                  style: {
-                    position: 'relative',
-                    height: rows.length <= 8 ? '21px' : '18px',
-                    flexShrink: 0,
-                    borderRadius: '4px',
-                    overflow: 'hidden',
-                    background: t.surfaceRaised,
-                    border: '1px solid ' + t.line,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0 7px',
-                    gap: '8px'
-                  }
-                },
-                  h('div', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: pctBar.toFixed(1) + '%', background: sl.color, opacity: light ? 0.22 : 0.28, pointerEvents: 'none' } }),
-                  h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
-                    h('span', { style: { width: '6px', height: '6px', borderRadius: '2px', background: sl.color, flexShrink: 0 } }),
-                    h('span', { style: { fontSize: '11px', color: t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, sl.r.category)
-                  ),
-                  h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', fontSize: '10.5px' } },
-                    h('span', { style: { color: t.inkStrong, fontWeight: 500 } }, sl.r.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                    h('span', { style: { color: t.muted, width: '34px', textAlign: 'right', fontSize: '9.5px' } }, (sl.share * 100).toFixed(1) + '%')
-                  )
-                );
-              })
-            )
-          ),
-          h('div', { style: { height: footH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint } },
-            h('span', null, 'Posted net expenses \u00b7 transfers & income excluded'),
-            daysElapsed > 0 ? h('span', null, finMoney(total / daysElapsed, currency) + '/d pace') : null
-          )
-        );
-      }
-
-      // 2. Subscriptions & Renewals: urgency-sorted compact rows with per-currency totals
-      function renderFinanceSubscriptionsPanel(series, width, height, hoverApi, options, light) {
-        var t = getTokens(light);
-        var raw = extractTableRows(series);
-        var sevRank = { danger: 0, caution: 1, nominal: 2 };
-        var rows = raw.map(function (r) {
-          var sev = String(r.severity || 'nominal').trim().toLowerCase();
-          if (sevRank[sev] === undefined) { sev = 'nominal'; }
-          var days = finNum(r.days_until);
-          var amt = finNum(r.amount);
-          return {
-            name: String(r.name || '').trim(),
-            kind: String(r.kind || '').trim(),
-            cadence: String(r.cadence || '').trim(),
-            amount: amt,
-            currency: String(r.currency || '').trim().toUpperCase(),
-            nextDate: String(r.next_date || '').trim(),
-            daysUntil: days,
-            status: String(r.status || '').trim(),
-            severity: sev,
-            detail: String(r.detail || '').trim()
-          };
-        }).filter(function (r) { return !!r.name; });
-
-        rows.sort(function (a, b) {
-          if (sevRank[a.severity] !== sevRank[b.severity]) { return sevRank[a.severity] - sevRank[b.severity]; }
-          var ad = a.daysUntil !== null ? a.daysUntil : 99999;
-          var bd = b.daysUntil !== null ? b.daysUntil : 99999;
-          if (ad !== bd) { return ad - bd; }
-          return a.name.localeCompare(b.name);
-        });
-
-        if (!rows.length) {
-          return h('div', {
-            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
-          }, 'No subscription data available.');
-        }
-
-        var urgentCount = 0;
-        var hasDanger = false;
-        var monthlyByCurrency = {};
-        for (var i = 0; i < rows.length; i++) {
-          var rr = rows[i];
-          if (rr.severity === 'danger') { hasDanger = true; }
-          if (rr.severity !== 'nominal' || (rr.daysUntil !== null && rr.daysUntil <= 14)) {
-            urgentCount += 1;
-          }
-          if (rr.amount !== null && rr.currency && rr.cadence.toLowerCase().indexOf('month') >= 0) {
-            monthlyByCurrency[rr.currency] = (monthlyByCurrency[rr.currency] || 0) + rr.amount;
-          }
-        }
-        var curTotals = Object.keys(monthlyByCurrency).sort().map(function (cur) {
-          return finMoney(monthlyByCurrency[cur], cur) + '/mo';
-        });
-        var urgentSev = hasDanger ? 'danger' : (urgentCount > 0 ? 'caution' : 'nominal');
-        var urgentSt = sevStyle(urgentSev, t);
-
-        return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 6px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
-        },
-          h('div', { style: { height: '26px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
-              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Subscriptions & Renewals'),
-              urgentCount > 0 ? renderStatusBadge(urgentCount + ' action', urgentSt.bg, urgentSt.color, urgentSt.radius) : null
-            ),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
-              curTotals.map(function (ct) {
-                return h('span', { key: ct, style: { fontFamily: MONO_FONT, fontSize: '10px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, ct);
-              })
-            )
-          ),
-          h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' } },
-            rows.map(function (r, idx) {
-              var st = sevStyle(r.severity, t);
-              var isNom = r.severity === 'nominal';
-              var priceText = r.amount !== null ? (finMoney(r.amount, r.currency) + (r.cadence.toLowerCase().indexOf('month') >= 0 ? '/mo' : '')) : (r.status || r.kind);
-              var countdownText = null;
-              if (r.daysUntil !== null) {
-                var dLabel = r.daysUntil < 0 ? (Math.abs(r.daysUntil) + 'd ago') : (r.daysUntil === 0 ? 'Today' : (r.daysUntil + 'd'));
-                countdownText = r.status && r.severity !== 'nominal' ? (dLabel + ' \u00b7 ' + r.status) : dLabel;
-              } else if (r.severity !== 'nominal' && r.status) {
-                countdownText = r.status;
-              }
-              var ttRows = [
-                { label: 'Type', value: r.kind || '\u2014' },
-                { label: 'Cadence', value: r.cadence || '\u2014' },
-                { label: 'Cost / Plan', value: r.amount !== null ? finMoney(r.amount, r.currency) : (r.status || 'Unknown') }
-              ];
-              if (r.nextDate) {
-                ttRows.push({ label: 'Date', value: r.nextDate + (r.daysUntil !== null ? (' (' + r.daysUntil + 'd)') : '') });
-              }
-              var handlers = hoverApi.custom(
-                { kind: 'health', title: r.name, badge: countdownText || r.status || r.kind, severity: r.severity, rows: ttRows, note: r.detail || 'Click for subscription details.' },
-                {
-                  title: r.name,
-                  subtitle: [r.kind, r.cadence].filter(Boolean).join(' \u00b7 '),
-                  badge: r.status || r.kind,
-                  severity: r.severity,
-                  rows: ttRows,
-                  callout: r.detail ? { label: r.severity !== 'nominal' ? 'Action:' : 'Note:', text: r.detail, severity: r.severity } : null
-                }
-              );
-              return h('div', {
-                key: 'sub-' + idx,
-                onMouseEnter: handlers.onMouseEnter,
-                onMouseMove: handlers.onMouseMove,
-                onMouseLeave: handlers.onMouseLeave,
-                onClick: handlers.onClick,
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                  padding: '4px 8px',
-                  flexShrink: 0,
-                  background: isNom ? t.surfaceRaised : st.bg,
-                  border: '1px solid ' + (isNom ? t.line : st.border),
-                  borderRadius: isNom ? '6px' : st.radius,
-                  cursor: 'pointer'
-                }
-              },
-                h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
-                  h('span', { style: { fontSize: '11px', fontWeight: isNom ? 500 : 700, color: isNom ? t.ink : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.name),
-                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, [r.kind, r.cadence].filter(Boolean).join(' \u00b7 '))
-                ),
-                h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 } },
-                  countdownText ? renderStatusBadge(countdownText, isNom ? t.surface : st.bg, isNom ? t.muted : st.color, isNom ? '9999px' : st.radius) : null,
-                  h('span', { style: { fontFamily: MONO_FONT, fontSize: '10px', color: isNom ? t.muted : t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, priceText)
-                )
-              );
-            })
-          )
-        );
-      }
-
-      // 3. Cloud & AI Billing: Affine Billing Pace Map (SVG) + compact provider quota rows
-      function renderFinanceCloudBillingPanel(series, width, height, hoverApi, options, light) {
-        var t = getTokens(light);
-        var period = String(options.period || '').trim();
-        var dayNow = finNum(options.day) || finNum(options.daysElapsed) || 0;
-        var daysInMonth = finNum(options.daysInMonth) || 31;
-        var provRaw = extractTableRows(series, 'A');
-        var histRaw = extractTableRows(series, 'B');
-
-        var providers = provRaw.map(function (r) {
-          return {
-            id: String(r.id || '').trim(),
-            code: String(r.code || r.id || '').trim().toUpperCase(),
-            name: String(r.name || r.id || '').trim(),
-            kind: String(r.kind || '').trim(),
-            currentVal: finNum(r.current_val),
-            capVal: finNum(r.cap_val),
-            forecastVal: finNum(r.forecast_val),
-            unit: String(r.unit || 'USD').trim().toUpperCase(),
-            pressurePct: Math.max(0, Math.min(120, finNum(r.pressure_pct) || 0)),
-            forecastPct: Math.max(0, Math.min(120, finNum(r.forecast_pct) || 0)),
-            balance: finNum(r.balance),
-            stale: finBool(r.stale),
-            status: String(r.status || '').trim(),
-            detail: String(r.detail || '').trim()
-          };
-        }).filter(function (p) { return !!p.name; });
-
-        if (!providers.length) {
-          return h('div', {
-            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
-          }, 'No cloud billing data available.');
-        }
-
-        var histByProv = {};
-        for (var hi = 0; hi < histRaw.length; hi++) {
-          var hr = histRaw[hi];
-          var pid = String(hr.provider || '').trim();
-          var hd = finNum(hr.day);
-          var hp = finNum(hr.pressure_pct);
-          if (pid && hd !== null && hp !== null) {
-            if (!histByProv[pid]) { histByProv[pid] = []; }
-            histByProv[pid].push({ day: hd, pct: Math.max(0, Math.min(105, hp)) });
-          }
-        }
-        Object.keys(histByProv).forEach(function (k) {
-          histByProv[k].sort(function (a, b) { return a.day - b.day; });
-          if (!dayNow && histByProv[k].length) {
-            var lastD = histByProv[k][histByProv[k].length - 1].day;
-            if (lastD > dayNow) { dayNow = lastD; }
-          }
-        });
-        if (!dayNow) { dayNow = daysInMonth; }
-
-        var usdMtd = 0;
-        var usdEom = 0;
-        var hasUsd = false;
-        for (var ui = 0; ui < providers.length; ui++) {
-          if (providers[ui].unit === 'USD' && providers[ui].currentVal !== null) {
-            usdMtd += providers[ui].currentVal;
-            usdEom += (providers[ui].forecastVal !== null ? providers[ui].forecastVal : providers[ui].currentVal);
-            hasUsd = true;
-          }
-        }
 
         function provSev(p) {
           if (p.forecastPct >= 95 || p.pressurePct >= 95) { return 'danger'; }
@@ -4634,108 +4441,151 @@ data:
           );
         }
 
-        var hdrH = 26;
-        var plotW = Math.max(180, Math.round((width - 28) * 0.48));
-        var plotH = Math.max(100, height - hdrH - 18);
-        var padL = 28;
-        var padR = 28;
-        var padT = 10;
-        var padB = 18;
-        var innerW = Math.max(40, plotW - padL - padR);
-        var innerH = Math.max(40, plotH - padT - padB);
-        var maxPctPlot = 100;
-        for (var mp = 0; mp < providers.length; mp++) {
-          if (providers[mp].pressurePct > maxPctPlot) { maxPctPlot = 100; }
-        }
-
-        function sx(d) {
-          var clamped = Math.max(1, Math.min(daysInMonth, d));
-          return padL + ((clamped - 1) / Math.max(1, daysInMonth - 1)) * innerW;
-        }
-        function sy(pct) {
-          var clamped = Math.max(0, Math.min(100, pct));
-          return padT + innerH - (clamped / maxPctPlot) * innerH;
-        }
-
-        // Build end-label positions with gentle collision avoidance
-        var endLabels = providers.map(function (p) {
-          var pts = histByProv[p.id] || [];
-          var lastPt = pts.length ? pts[pts.length - 1] : { day: dayNow, pct: p.pressurePct };
-          return { p: p, x: sx(daysInMonth) + 4, y: sy(p.forecastPct), lastX: sx(lastPt.day), lastY: sy(lastPt.pct) };
-        }).sort(function (a, b) { return a.y - b.y; });
-        for (var li = 1; li < endLabels.length; li++) {
-          if (endLabels[li].y - endLabels[li - 1].y < 10) {
-            endLabels[li].y = endLabels[li - 1].y + 10;
-          }
-        }
-
-        var sortedRows = providers.slice().sort(function (a, b) {
-          if (b.pressurePct !== a.pressurePct) { return b.pressurePct - a.pressurePct; }
-          return a.name.localeCompare(b.name);
-        });
-
-        return h('div', {
-          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 6px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
-        },
-          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
-              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Cloud & AI Billing'),
-              period ? renderStatusBadge(period + ' \u00b7 D' + dayNow + '/' + daysInMonth, t.surfaceRaised, t.muted, '9999px') : null
-            ),
-            hasUsd ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '10.5px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, 'USD ' + finMoney(usdMtd, 'USD') + ' \u00b7 ' + finMoney(usdEom, 'USD') + ' EOM') : null
-          ),
-          h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'stretch', gap: '10px', overflow: 'hidden' } },
-            // Left: Affine Billing Pace Map
-            h('div', { style: { width: plotW + 'px', flexShrink: 0, display: 'flex', alignItems: 'center' } },
-              h('svg', { width: plotW, height: plotH, viewBox: '0 0 ' + plotW + ' ' + plotH, style: { display: 'block', width: '100%', height: '100%' } },
-                // Horizontal gridlines (0%, 50%, 100%)
-                [0, 50, 100].map(function (tick) {
-                  var yy = sy(tick);
-                  return h('g', { key: 'g-' + tick },
-                    h('line', { x1: padL, y1: yy, x2: padL + innerW, y2: yy, stroke: t.line, strokeWidth: 1, strokeOpacity: tick === 50 ? 0.5 : 0.8 }),
-                    h('text', { x: padL - 4, y: yy + 3, textAnchor: 'end', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5 }, tick + '%')
+        var columns = [];
+        if (catRows.length) {
+          columns.push(h('div', {
+            key: 'col-cats',
+            style: { flex: '1.35 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          },
+            h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '10px', overflow: 'hidden' } },
+              h('div', { style: { width: (donutSize + 4) + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' } },
+                h('svg', { width: donutSize, height: donutSize, viewBox: '0 0 ' + donutSize + ' ' + donutSize, style: { display: 'block' } },
+                  slices.map(function (sl, idx) {
+                    return h('path', {
+                      key: 'arc-' + idx,
+                      d: finSvgArcPath(cx, cy, rOuter, rInner, sl.a0, sl.a1),
+                      fill: sl.color, stroke: t.surface, strokeWidth: 1.5,
+                      style: { cursor: 'pointer' },
+                      onMouseEnter: sl.handlers.onMouseEnter, onMouseMove: sl.handlers.onMouseMove, onMouseLeave: sl.handlers.onMouseLeave, onClick: sl.handlers.onClick
+                    });
+                  })
+                ),
+                h('div', { style: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', textAlign: 'center', padding: '0 8px' } },
+                  h('div', { style: { fontFamily: MONO_FONT, fontSize: donutSize < 110 ? '10px' : '11.5px', fontWeight: 700, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 } },
+                    catTotal >= 1000 ? catTotal.toLocaleString(undefined, { maximumFractionDigits: 0 }) : catTotal.toFixed(0)
+                  ),
+                  h('div', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, lineHeight: 1.2 } }, currency + ' \u00b7 ' + catRows.length + ' cat')
+                )
+              ),
+              h('div', { style: { flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px', overflowY: 'auto' } },
+                slices.map(function (sl, idx) {
+                  var pctBar = (sl.r.amount / maxCatAmt) * 100;
+                  return h('div', {
+                    key: 'cat-' + idx,
+                    onMouseEnter: sl.handlers.onMouseEnter, onMouseMove: sl.handlers.onMouseMove, onMouseLeave: sl.handlers.onMouseLeave, onClick: sl.handlers.onClick,
+                    style: {
+                      position: 'relative', height: '20px', flexShrink: 0, borderRadius: '4px', overflow: 'hidden',
+                      background: t.surfaceRaised, border: '1px solid ' + t.line, cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px', gap: '6px'
+                    }
+                  },
+                    h('div', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: pctBar.toFixed(1) + '%', background: sl.color, opacity: light ? 0.22 : 0.28, pointerEvents: 'none' } }),
+                    h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
+                      h('span', { style: { width: '5px', height: '5px', borderRadius: '1px', background: sl.color, flexShrink: 0 } }),
+                      h('span', { style: { fontSize: '10.5px', color: t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, sl.r.category)
+                    ),
+                    h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', fontSize: '10px' } },
+                      h('span', { style: { color: t.inkStrong, fontWeight: 500 } }, sl.r.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
+                      h('span', { style: { color: t.muted, width: '32px', textAlign: 'right', fontSize: '9px' } }, (sl.share * 100).toFixed(1) + '%')
+                    )
                   );
-                }),
-                // Linear pace reference diagonal
-                h('line', { x1: sx(1), y1: sy(0), x2: sx(daysInMonth), y2: sy(100), stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '3 4', strokeOpacity: 0.6 }),
-                // Today vertical line
-                h('line', { x1: sx(dayNow), y1: padT, x2: sx(dayNow), y2: padT + innerH, stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '2 3' }),
-                h('text', { x: sx(1), y: padT + innerH + 12, textAnchor: 'start', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8 }, 'D1'),
-                h('text', { x: sx(dayNow), y: padT + innerH + 12, textAnchor: 'middle', fill: t.muted, fontFamily: MONO_FONT, fontSize: 8 }, 'D' + dayNow),
-                h('text', { x: sx(daysInMonth), y: padT + innerH + 12, textAnchor: 'end', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8 }, 'D' + daysInMonth),
-                // Provider lines + EOM projections
-                providers.map(function (p) {
-                  var pts = histByProv[p.id] || [];
-                  var sev = provSev(p);
-                  var strokeColor = sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.controlSelected);
-                  var poly = pts.map(function (pt) { return sx(pt.day).toFixed(1) + ',' + sy(pt.pct).toFixed(1); }).join(' ');
-                  var lastPt = pts.length ? pts[pts.length - 1] : { day: dayNow, pct: p.pressurePct };
-                  var ph = provHandlers(p);
-                  return h('g', { key: 'pl-' + p.id, style: { cursor: 'pointer' }, onMouseEnter: ph.onMouseEnter, onMouseMove: ph.onMouseMove, onMouseLeave: ph.onMouseLeave, onClick: ph.onClick },
-                    pts.length > 1 ? h('polyline', { fill: 'none', stroke: strokeColor, strokeWidth: sev === 'nominal' ? 1.4 : 1.8, strokeOpacity: sev === 'nominal' ? 0.78 : 0.95, points: poly }) : null,
-                    h('line', {
-                      x1: sx(lastPt.day), y1: sy(lastPt.pct), x2: sx(daysInMonth), y2: sy(p.forecastPct),
-                      stroke: strokeColor, strokeWidth: 1.3, strokeDasharray: '3 3', strokeOpacity: 0.75
-                    }),
-                    h('circle', { cx: sx(lastPt.day), cy: sy(lastPt.pct), r: 2.3, fill: strokeColor })
-                  );
-                }),
-                // End-code labels
-                endLabels.map(function (el) {
-                  var sev = provSev(el.p);
-                  return h('text', {
-                    key: 'lbl-' + el.p.id,
-                    x: el.x, y: Math.max(padT + 7, Math.min(padT + innerH + 2, el.y + 3)),
-                    fill: sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : t.faint),
-                    fontFamily: MONO_FONT, fontSize: 8.2, fontWeight: 600,
-                    style: { pointerEvents: 'none' }
-                  }, el.p.code);
                 })
               )
             ),
-            // Right: compact provider quota rows
-            h('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '4px', overflowY: 'auto' } },
-              sortedRows.map(function (p) {
+            h('div', { style: { height: '14px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, marginTop: '2px' } },
+              h('span', null, 'Posted net expenses \u00b7 transfers & income excluded'),
+              daysElapsed > 0 ? h('span', null, finMoney(catTotal / daysElapsed, currency) + '/d pace') : null
+            )
+          ));
+        }
+
+        if (subRows.length) {
+          columns.push(h('div', {
+            key: 'col-subs',
+            style: {
+              flex: '1.15 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+              borderLeft: columns.length ? ('1px solid ' + t.line) : 'none',
+              paddingLeft: columns.length ? '10px' : '0px'
+            }
+          },
+            h('div', { style: { height: '18px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
+              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', fontWeight: 600, letterSpacing: '0.07em', color: t.faint, textTransform: 'uppercase' } }, 'Subscriptions (' + subRows.length + ')'),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
+                subCurTotals.map(function (ct) {
+                  return h('span', { key: ct, style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, ct);
+                })
+              )
+            ),
+            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', paddingRight: '2px' } },
+              subRows.map(function (r, idx) {
+                var st = sevStyle(r.severity, t);
+                var isNom = r.severity === 'nominal';
+                var cadTag = r.cadence.toLowerCase().indexOf('month') >= 0 ? '/mo' : (r.cadence.toLowerCase().indexOf('annual') >= 0 ? '/yr' : '');
+                var priceText = r.amount !== null ? (finMoney(r.amount, r.currency) + cadTag) : (r.status || r.kind);
+                var countdownText = null;
+                if (r.daysUntil !== null && (r.severity !== 'nominal' || r.daysUntil <= 14)) {
+                  var dLabel = r.daysUntil < 0 ? (Math.abs(r.daysUntil) + 'd ago') : (r.daysUntil === 0 ? 'Today' : (r.daysUntil + 'd'));
+                  countdownText = r.severity !== 'nominal' && r.status ? (dLabel + ' \u00b7 ' + r.status) : dLabel;
+                } else if (r.severity !== 'nominal' && r.status) {
+                  countdownText = r.status;
+                }
+                var ttRows = [
+                  { label: 'Type', value: r.kind || '\u2014' },
+                  { label: 'Cadence', value: r.cadence || '\u2014' },
+                  { label: 'Cost / Plan', value: r.amount !== null ? (finMoney(r.amount, r.currency) + cadTag) : (r.status || 'Unknown') }
+                ];
+                if (r.nextDate) {
+                  ttRows.push({ label: 'Date', value: r.nextDate + (r.daysUntil !== null ? (' (' + r.daysUntil + 'd)') : '') });
+                }
+                var handlers = hoverApi.custom(
+                  { kind: 'health', title: r.name, badge: countdownText || r.status || r.kind, severity: r.severity, rows: ttRows, note: r.detail || 'Click for subscription details.' },
+                  {
+                    title: r.name,
+                    subtitle: [r.kind, r.cadence].filter(Boolean).join(' \u00b7 '),
+                    badge: r.status || r.kind,
+                    severity: r.severity,
+                    rows: ttRows,
+                    callout: r.detail ? { label: r.severity !== 'nominal' ? 'Action:' : 'Note:', text: r.detail, severity: r.severity } : null
+                  }
+                );
+                return h('div', {
+                  key: 'sub-' + idx,
+                  onMouseEnter: handlers.onMouseEnter, onMouseMove: handlers.onMouseMove, onMouseLeave: handlers.onMouseLeave, onClick: handlers.onClick,
+                  style: {
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '3px 7px', flexShrink: 0,
+                    background: isNom ? t.surfaceRaised : st.bg, border: '1px solid ' + (isNom ? t.line : st.border),
+                    borderRadius: isNom ? '6px' : st.radius, cursor: 'pointer', minWidth: 0
+                  }
+                },
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
+                    h('span', { style: { fontSize: '10.5px', fontWeight: isNom ? 500 : 700, color: isNom ? t.ink : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.name),
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, r.kind)
+                  ),
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
+                    countdownText ? renderStatusBadge(countdownText, isNom ? t.surface : st.bg, isNom ? t.muted : st.color, isNom ? '9999px' : st.radius) : null,
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: isNom ? t.muted : t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, priceText)
+                  )
+                );
+              })
+            )
+          ));
+        }
+
+        if (provRows.length) {
+          columns.push(h('div', {
+            key: 'col-cloud',
+            style: {
+              flex: '0.95 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+              borderLeft: columns.length ? ('1px solid ' + t.line) : 'none',
+              paddingLeft: columns.length ? '10px' : '0px'
+            }
+          },
+            h('div', { style: { height: '18px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '4px' } },
+              h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', fontWeight: 600, letterSpacing: '0.07em', color: t.faint, textTransform: 'uppercase' } }, 'Cloud & AI Quotas'),
+              billingPeriod ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.muted, whiteSpace: 'nowrap' } }, billingPeriod) : null
+            ),
+            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', paddingRight: '2px' } },
+              provRows.map(function (p) {
                 var sev = provSev(p);
                 var st = sevStyle(sev, t);
                 var isNom = sev === 'nominal';
@@ -4743,33 +4593,375 @@ data:
                 var ph = provHandlers(p);
                 return h('div', {
                   key: 'pr-' + p.id,
-                  onMouseEnter: ph.onMouseEnter,
-                  onMouseMove: ph.onMouseMove,
-                  onMouseLeave: ph.onMouseLeave,
-                  onClick: ph.onClick,
+                  onMouseEnter: ph.onMouseEnter, onMouseMove: ph.onMouseMove, onMouseLeave: ph.onMouseLeave, onClick: ph.onClick,
                   style: {
-                    display: 'flex', flexDirection: 'column', gap: '3px', padding: '5px 8px', flexShrink: 0,
-                    background: isNom ? t.surfaceRaised : st.bg,
-                    border: '1px solid ' + (isNom ? t.line : st.border),
-                    borderRadius: isNom ? '6px' : st.radius,
-                    cursor: 'pointer'
+                    display: 'flex', flexDirection: 'column', gap: '3px', padding: '5px 7px', flexShrink: 0,
+                    background: isNom ? t.surfaceRaised : st.bg, border: '1px solid ' + (isNom ? t.line : st.border),
+                    borderRadius: isNom ? '6px' : st.radius, cursor: 'pointer'
                   }
                 },
                   h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
-                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
-                      h('span', { style: { fontSize: '11px', fontWeight: 600, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, p.name),
-                      h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, textTransform: 'uppercase' } }, p.kind),
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 } },
+                      h('span', { style: { fontSize: '10.5px', fontWeight: 600, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, p.name),
                       p.stale ? renderStatusBadge('STALE', t.cautionSoft, t.caution, '4px') : null
                     ),
-                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, provValueStr(p))
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, provValueStr(p))
                   ),
-                  h('div', { style: { position: 'relative', height: '5px', borderRadius: '9999px', background: t.canvas, overflow: 'hidden' } },
+                  h('div', { style: { position: 'relative', height: '4px', borderRadius: '9999px', background: t.canvas, overflow: 'hidden' } },
                     h('div', { style: { height: '100%', width: Math.max(0, Math.min(100, p.pressurePct)).toFixed(1) + '%', background: barColor, opacity: 0.9 } }),
                     p.forecastPct > 0 ? h('div', { style: { position: 'absolute', top: 0, bottom: 0, left: Math.max(0, Math.min(99, p.forecastPct)).toFixed(1) + '%', width: '1.5px', background: t.inkStrong, opacity: 0.65 } }) : null
                   )
                 );
               })
             )
+          ));
+        }
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 6px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+        },
+          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px', borderBottom: '1px solid ' + t.line, paddingBottom: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Expenses'),
+              periodMeta ? renderStatusBadge(periodMeta, t.surfaceRaised, coverage.toLowerCase().indexOf('partial') >= 0 ? t.caution : t.muted, '9999px') : null
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 } },
+              catRows.length ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '11px', fontWeight: 700, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, finMoney(catTotal, currency)) : null,
+              hasUsd ? renderStatusBadge('USD ' + finMoney(usdMtd, 'USD') + ' \u00b7 ' + finMoney(usdEom, 'USD') + ' EOM', t.surfaceRaised, t.muted, '9999px') : null,
+              urgentCount > 0 ? renderStatusBadge(urgentCount + ' action', urgentSt.bg, urgentSt.color, urgentSt.radius) : null
+            )
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, display: 'flex', gap: '10px', overflow: 'hidden' } }, columns)
+        );
+      }
+
+      // 2. Yearly Expenditure & Forecast: observed monthly Fixed/Variable bars + Damped Holt forecast & ±1σ band
+      function renderFinanceYearlyForecastPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var currency = String(options.currency || 'CAD').trim().toUpperCase();
+        var forecastMonths = Math.max(3, Math.min(24, Math.round(finNum(options.forecastMonths) || 12)));
+        var raw = extractTableRows(series);
+        var months = raw.map(function (r) {
+          var m = String(r.month || '').trim();
+          var fixed = Math.max(0, finNum(r.fixed) || 0);
+          var variable = Math.max(0, finNum(r.variable) || 0);
+          var obsDays = finNum(r.observed_days);
+          var dim = Math.max(1, finNum(r.days_in_month) || 30);
+          if (obsDays === null) { obsDays = dim; }
+          var isPartial = obsDays > 0 && obsDays < dim;
+          var pacedVar = isPartial ? (variable * (dim / obsDays)) : variable;
+          return {
+            month: m,
+            fixed: fixed,
+            variable: variable,
+            pacedVar: pacedVar,
+            obsTotal: fixed + variable,
+            pacedTotal: fixed + pacedVar,
+            obsDays: obsDays,
+            daysInMonth: dim,
+            isPartial: isPartial,
+            isForecast: false,
+            source: String(r.source || '').trim(),
+            note: String(r.note || '').trim()
+          };
+        }).filter(function (x) { return /^\d{4}-\d{2}$/.test(x.month); });
+        months.sort(function (a, b) { return a.month.localeCompare(b.month); });
+
+        if (!months.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No monthly expenditure history available.');
+        }
+
+        var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        function addMonths(ym, delta) {
+          var parts = ym.split('-');
+          var y = Number(parts[0]);
+          var m = Number(parts[1]) - 1 + delta;
+          y += Math.floor(m / 12);
+          m = ((m % 12) + 12) % 12;
+          return y + '-' + (m < 9 ? '0' : '') + (m + 1);
+        }
+        function shortMonthLbl(ym, showYr) {
+          var parts = ym.split('-');
+          var mo = monthNames[Number(parts[1]) - 1] || ym;
+          return showYr ? (mo + " '" + parts[0].slice(2)) : mo;
+        }
+
+        // Damped Holt (ETS(A,Ad,N)) on completed / EOM-paced variable spend series
+        var ySeries = months.map(function (m) { return m.pacedVar; });
+        var n = ySeries.length;
+        var meanVar = ySeries.reduce(function (a, b) { return a + b; }, 0) / n;
+        var alpha = 0.45;
+        var beta = 0.15;
+        var phi = 0.80;
+        var level = ySeries[0];
+        var trend = 0;
+        var residuals = [];
+        if (n >= 2) {
+          var rawSlope = (ySeries[n - 1] - ySeries[0]) / (n - 1);
+          var maxSlope = 0.20 * Math.max(meanVar, 1);
+          trend = Math.max(-maxSlope, Math.min(maxSlope, rawSlope));
+          for (var ti = 1; ti < n; ti++) {
+            var pred = level + phi * trend;
+            residuals.push(ySeries[ti] - pred);
+            var prevLvl = level;
+            level = alpha * ySeries[ti] + (1 - alpha) * pred;
+            trend = beta * (level - prevLvl) + (1 - beta) * phi * trend;
+          }
+        }
+        var resVar = 0;
+        if (residuals.length) {
+          for (var ri = 0; ri < residuals.length; ri++) {
+            resVar += residuals[ri] * residuals[ri];
+          }
+          resVar /= residuals.length;
+        }
+        var baseSigma = Math.max(Math.sqrt(resVar), 0.10 * Math.max(level, 1));
+        var lastFixed = months[n - 1].fixed;
+        var lastYm = months[n - 1].month;
+
+        var allMonths = months.slice();
+        var dampSum = 0;
+        var fcYearTotal = 0;
+        var fcYearLow = 0;
+        var fcYearHigh = 0;
+        for (var fi = 1; fi <= forecastMonths; fi++) {
+          dampSum += Math.pow(phi, fi);
+          var fcVar = Math.max(0, level + dampSum * trend);
+          var sigma = baseSigma * Math.sqrt(fi * 0.65);
+          var fcTotal = lastFixed + fcVar;
+          var fcLow = Math.max(lastFixed, fcTotal - sigma);
+          var fcHigh = fcTotal + sigma;
+          if (fi <= 12) {
+            fcYearTotal += fcTotal;
+            fcYearLow += fcLow;
+            fcYearHigh += fcHigh;
+          }
+          allMonths.push({
+            month: addMonths(lastYm, fi),
+            fixed: lastFixed,
+            variable: fcVar,
+            pacedVar: fcVar,
+            obsTotal: fcTotal,
+            pacedTotal: fcTotal,
+            low: fcLow,
+            high: fcHigh,
+            sigma: sigma,
+            isPartial: false,
+            isForecast: true,
+            source: 'Damped Holt (ETS(A,Ad,N))',
+            note: 'Projected from observed/EOM-paced variable spend + steady fixed baseline.'
+          });
+        }
+
+        // Rolling 12-month cumulative
+        for (var ridx = 0; ridx < allMonths.length; ridx++) {
+          var rSum = 0;
+          for (var k = Math.max(0, ridx - 11); k <= ridx; k++) {
+            rSum += allMonths[k].pacedTotal;
+          }
+          allMonths[ridx].rolling12 = rSum;
+        }
+
+        var obsAvgPace = months.reduce(function (a, m) { return a + m.pacedTotal; }, 0) / n;
+        var firstFcYm = allMonths[n].month;
+        var lastFcYm = allMonths[Math.min(allMonths.length - 1, n + 11)].month;
+        var isCalYr = firstFcYm.slice(5) === '01' && lastFcYm.slice(5) === '12' && firstFcYm.slice(0, 4) === lastFcYm.slice(0, 4);
+        var annualChipLbl = isCalYr ? (firstFcYm.slice(0, 4) + ' Fcst') : 'Next 12m';
+
+        var rawMax = obsAvgPace * 1.1;
+        for (var mx = 0; mx < allMonths.length; mx++) {
+          var hi = allMonths[mx].isForecast ? allMonths[mx].high : allMonths[mx].pacedTotal;
+          if (hi > rawMax) { rawMax = hi; }
+        }
+        rawMax *= 1.08;
+        var step = 500;
+        if (rawMax > 12000) { step = 2500; }
+        else if (rawMax > 6000) { step = 1500; }
+        else if (rawMax > 3000) { step = 1000; }
+        var yMax = Math.ceil(rawMax / step) * step;
+        var ticks = [];
+        for (var tv = 0; tv <= yMax; tv += step) {
+          ticks.push(tv);
+        }
+
+        var hdrH = 28;
+        var legH = 16;
+        var plotW = Math.max(200, width - 20);
+        var plotH = Math.max(96, height - hdrH - legH - 16);
+        var padL = 40;
+        var padR = 10;
+        var padT = 14;
+        var padB = 22;
+        var innerW = Math.max(60, plotW - padL - padR);
+        var innerH = Math.max(40, plotH - padT - padB);
+        var colW = innerW / allMonths.length;
+        var barW = Math.max(6, Math.min(28, colW * 0.68));
+
+        function sy(v) {
+          return padT + innerH - (Math.max(0, Math.min(yMax, v)) / Math.max(1, yMax)) * innerH;
+        }
+        function colCx(idx) {
+          return padL + (idx + 0.5) * colW;
+        }
+        function fmtK(v) {
+          if (v === 0) { return '0'; }
+          if (v >= 1000) { return (v % 1000 === 0 ? (v / 1000).toFixed(0) : (v / 1000).toFixed(1)) + 'k'; }
+          return String(Math.round(v));
+        }
+
+        // Build uncertainty ribbon polygon across forecast columns
+        var upperPts = [];
+        var lowerPts = [];
+        for (var bi = n; bi < allMonths.length; bi++) {
+          upperPts.push(colCx(bi).toFixed(1) + ',' + sy(allMonths[bi].high).toFixed(1));
+          lowerPts.unshift(colCx(bi).toFixed(1) + ',' + sy(allMonths[bi].low).toFixed(1));
+        }
+        var bandPoints = upperPts.concat(lowerPts).join(' ');
+        var divX = padL + n * colW;
+
+        var fixedColor = light ? '#4d6670' : '#4b626b';
+        var varColor = light ? '#778287' : '#7b8c93';
+        var paceY = sy(obsAvgPace);
+
+        return h('div', {
+          style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box', padding: '6px 10px 4px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px' }
+        },
+          // Header + KPI chips
+          h('div', { style: { height: hdrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 } },
+              h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Yearly Expenditure & Forecast'),
+              renderStatusBadge(currency + ' \u00b7 Damped Holt', t.surfaceRaised, t.muted, '9999px')
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
+              renderStatusBadge('Pace ' + finMoney(obsAvgPace, currency) + '/mo', t.surfaceRaised, t.muted, '9999px'),
+              renderStatusBadge(annualChipLbl + ' ' + finMoney(fcYearTotal, currency), t.surfaceRaised, t.inkStrong, '9999px'),
+              renderStatusBadge('Fixed ' + finMoney(lastFixed, currency), t.surfaceRaised, t.faint, '9999px')
+            )
+          ),
+          // Main SVG chart
+          h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center' } },
+            h('svg', { width: plotW, height: plotH, viewBox: '0 0 ' + plotW + ' ' + plotH, style: { display: 'block', width: '100%', height: '100%' } },
+              // Horizontal gridlines
+              ticks.map(function (tk) {
+                var yy = sy(tk);
+                return h('g', { key: 'yt-' + tk },
+                  h('line', { x1: padL, y1: yy, x2: padL + innerW, y2: yy, stroke: t.line, strokeWidth: 1, strokeOpacity: tk === 0 ? 0.9 : 0.45 }),
+                  h('text', { x: padL - 5, y: yy + 3, textAnchor: 'end', fill: t.faint, fontFamily: MONO_FONT, fontSize: 8.5 }, fmtK(tk))
+                );
+              }),
+              // Forecast uncertainty ribbon (±1σ)
+              bandPoints ? h('polygon', { points: bandPoints, fill: t.controlSelected, fillOpacity: light ? 0.14 : 0.16, stroke: 'none', style: { pointerEvents: 'none' } }) : null,
+              // Monthly pace guide line
+              h('line', { x1: padL, y1: paceY, x2: padL + innerW, y2: paceY, stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '4 4', strokeOpacity: 0.85, style: { pointerEvents: 'none' } }),
+              // Observed | Forecast vertical divider
+              h('line', { x1: divX, y1: padT - 4, x2: divX, y2: padT + innerH, stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '3 3', style: { pointerEvents: 'none' } }),
+              h('text', { x: divX + 4, y: padT - 5, fill: t.faint, fontFamily: MONO_FONT, fontSize: 7.5, fontWeight: 600, letterSpacing: '0.06em', style: { pointerEvents: 'none' } }, 'FORECAST \u2192'),
+              // Monthly stacked bars (interactive)
+              allMonths.map(function (m, idx) {
+                var cxBar = colCx(idx);
+                var xBar = cxBar - barW / 2;
+                var yBase = sy(0);
+                var yFixTop = sy(m.fixed);
+                var yObsTop = sy(m.obsTotal);
+                var yPaceTop = sy(m.pacedTotal);
+                var fixH = Math.max(0, yBase - yFixTop);
+                var varH = Math.max(0, yFixTop - yObsTop);
+                var paceExtH = Math.max(0, yObsTop - yPaceTop);
+                var delta = m.pacedTotal - obsAvgPace;
+                var deltaStr = (delta >= 0 ? '+' : '\u2212') + finMoney(Math.abs(delta), currency);
+                var ttRows = [
+                  { label: 'Status', value: m.isForecast ? 'Forecast (\u00b11\u03c3)' : (m.isPartial ? ('Observed (' + m.obsDays + '/' + m.daysInMonth + 'd, paced)') : 'Observed (full month)') },
+                  { label: 'Fixed', value: finMoney(m.fixed, currency) },
+                  { label: 'Variable', value: finMoney(m.isPartial ? m.pacedVar : m.variable, currency) },
+                  { label: 'Total', value: finMoney(m.pacedTotal, currency) }
+                ];
+                if (m.isPartial) {
+                  ttRows.push({ label: 'Observed so far', value: finMoney(m.obsTotal, currency) });
+                }
+                if (m.isForecast) {
+                  ttRows.push({ label: '\u00b11\u03c3 Range', value: finMoney(m.low, currency) + ' \u2013 ' + finMoney(m.high, currency) });
+                }
+                ttRows.push({ label: 'vs Monthly Pace', value: deltaStr });
+                ttRows.push({ label: 'Rolling 12m', value: finMoney(m.rolling12, currency) });
+                ttRows.push({ label: 'Source', value: m.source || '\u2014' });
+
+                var mh = hoverApi.custom(
+                  {
+                    kind: 'health',
+                    title: m.month + (m.isForecast ? ' (Forecast)' : (m.isPartial ? ' (Partial)' : '')),
+                    badge: finMoney(m.pacedTotal, currency),
+                    severity: 'nominal',
+                    rows: ttRows,
+                    note: m.note || 'Click for breakdown & annualized forecast.'
+                  },
+                  {
+                    title: m.month + (m.isForecast ? ' · Forecast' : (m.isPartial ? ' · Partial Month' : '')),
+                    subtitle: m.source || 'Monthly expenditure',
+                    badge: m.isForecast ? 'FORECAST' : (m.isPartial ? (m.obsDays + '/' + m.daysInMonth + 'd') : 'OBSERVED'),
+                    severity: 'nominal',
+                    rows: ttRows,
+                    bars: [
+                      { label: 'Fixed Baseline', valueText: finMoney(m.fixed, currency) + ' (' + ((m.fixed / Math.max(1, m.pacedTotal)) * 100).toFixed(0) + '%)', pct: (m.fixed / Math.max(1, m.pacedTotal)) * 100, color: fixedColor },
+                      { label: 'Variable Spend', valueText: finMoney(m.pacedVar, currency) + ' (' + ((m.pacedVar / Math.max(1, m.pacedTotal)) * 100).toFixed(0) + '%)', pct: (m.pacedVar / Math.max(1, m.pacedTotal)) * 100, color: varColor }
+                    ],
+                    callout: {
+                      label: annualChipLbl + ':',
+                      text: finMoney(fcYearTotal, currency) + ' (range ' + finMoney(fcYearLow, currency) + ' \u2013 ' + finMoney(fcYearHigh, currency) + '). ' + (m.note || ''),
+                      severity: 'nominal'
+                    }
+                  }
+                );
+                var showYearLbl = (idx === 0 || m.month.slice(5) === '01');
+                return h('g', {
+                  key: 'mo-' + m.month,
+                  style: { cursor: 'pointer' },
+                  onMouseEnter: mh.onMouseEnter, onMouseMove: mh.onMouseMove, onMouseLeave: mh.onMouseLeave, onClick: mh.onClick
+                },
+                  // Invisible full-column hit target
+                  h('rect', { x: padL + idx * colW, y: padT, width: colW, height: innerH, fill: 'transparent' }),
+                  // Fixed bar
+                  h('rect', {
+                    x: xBar, y: yFixTop, width: barW, height: fixH,
+                    fill: fixedColor, fillOpacity: m.isForecast ? 0.32 : 0.90,
+                    stroke: m.isForecast ? fixedColor : 'none',
+                    strokeDasharray: m.isForecast ? '2 2' : undefined,
+                    strokeWidth: m.isForecast ? 1 : 0
+                  }),
+                  // Variable bar
+                  h('rect', {
+                    x: xBar, y: yObsTop, width: barW, height: varH,
+                    fill: varColor, fillOpacity: m.isForecast ? 0.28 : 0.85,
+                    stroke: m.isForecast ? varColor : 'none',
+                    strokeDasharray: m.isForecast ? '2 2' : undefined,
+                    strokeWidth: m.isForecast ? 1 : 0
+                  }),
+                  // Partial-month dashed EOM pace extension
+                  (m.isPartial && paceExtH > 0.5) ? h('rect', {
+                    x: xBar, y: yPaceTop, width: barW, height: paceExtH,
+                    fill: varColor, fillOpacity: 0.18,
+                    stroke: varColor, strokeWidth: 1, strokeDasharray: '2 2'
+                  }) : null,
+                  // X-axis label
+                  h('text', {
+                    x: cxBar, y: padT + innerH + 13, textAnchor: 'middle',
+                    fill: m.isForecast ? t.faint : t.muted,
+                    fontFamily: MONO_FONT, fontSize: colW < 36 ? 7.2 : 8.2
+                  }, shortMonthLbl(m.month, showYearLbl))
+                );
+              })
+            )
+          ),
+          // Compact legend strip
+          h('div', { style: { height: legH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: MONO_FONT, fontSize: '8.2px', color: t.faint } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h('span', { style: { width: '7px', height: '7px', background: fixedColor, display: 'inline-block' } }), 'Fixed'),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h('span', { style: { width: '7px', height: '7px', background: varColor, display: 'inline-block' } }), 'Variable'),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h('span', { style: { width: '9px', height: '7px', background: t.controlSelected, opacity: 0.25, border: '1px dashed ' + varColor, display: 'inline-block' } }), 'Forecast \u00b11\u03c3'),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h('span', { style: { width: '10px', borderTop: '1px dashed ' + t.lineStrong, display: 'inline-block' } }), 'Pace')
+            ),
+            h('span', null, n + ' mo observed \u00b7 ' + forecastMonths + ' mo forecast')
           )
         );
       }
@@ -6717,10 +6909,8 @@ data:
           content = renderGoalsOdysseyPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'finance-expenses') {
           content = renderFinanceExpensesPanel(series, props.width, props.height, hoverApi, options, light);
-        } else if (mode === 'finance-subscriptions') {
-          content = renderFinanceSubscriptionsPanel(series, props.width, props.height, hoverApi, options, light);
-        } else if (mode === 'finance-cloud-billing') {
-          content = renderFinanceCloudBillingPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'finance-yearly-forecast') {
+          content = renderFinanceYearlyForecastPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'finance-spend-caps') {
           content = renderFinanceSpendCapsPanel(series, props.width, props.height, hoverApi, options, light);
         } else {
@@ -6772,12 +6962,21 @@ data:
                 { value: 'goals-tracks', label: 'Goals: Active Tracks' },
                 { value: 'goals-matrix', label: 'Goals: Resource Matrix' },
                 { value: 'goals-odyssey', label: 'Goals: Odyssey Paths' },
-                { value: 'finance-expenses', label: 'Finance: Expenses' },
-                { value: 'finance-subscriptions', label: 'Finance: Subscriptions' },
-                { value: 'finance-cloud-billing', label: 'Finance: Cloud & AI Billing' },
+                { value: 'finance-expenses', label: 'Finance: Expenses (Consolidated)' },
+                { value: 'finance-yearly-forecast', label: 'Finance: Yearly Expenditure & Forecast' },
                 { value: 'finance-spend-caps', label: 'Finance: Spend-Cap Guardrails' }
               ]
             }
+          })
+          .addTextInput({
+            path: 'billingPeriod',
+            name: 'Billing period label (Finance)',
+            defaultValue: ''
+          })
+          .addNumberInput({
+            path: 'forecastMonths',
+            name: 'Forecast months (Finance)',
+            defaultValue: 12
           })
           .addTextInput({
             path: 'currency',
