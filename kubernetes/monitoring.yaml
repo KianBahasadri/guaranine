@@ -829,7 +829,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.17.0"
+        "version": "0.17.1"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4576,15 +4576,12 @@ data:
         var periodMeta = [period, coverage].filter(Boolean).join(' \u00b7 ');
         var hdrH = 26;
         var colCount = (catRows.length ? 1 : 0) + (subRows.length ? 1 : 0) + (provRows.length ? 1 : 0);
-        var colGap = 10;
-        var catColEstW = catRows.length ? Math.round((width - 28 - colGap * (colCount - 1)) * (1.35 / (1.35 + (subRows.length ? 1.15 : 0) + (provRows.length ? 0.95 : 0)))) : 0;
         var bodyH = Math.max(84, height - hdrH - 18);
-        var donutSize = Math.max(82, Math.min(Math.round(catColEstW * 0.34), bodyH - 22, 160));
+        var donutSize = Math.max(96, Math.min(156, bodyH - 20));
         var cx = donutSize / 2;
         var cy = donutSize / 2;
         var rOuter = donutSize * 0.46;
         var rInner = donutSize * 0.31;
-        var maxCatAmt = catRows.length ? (catRows[0].amount || 1) : 1;
 
         var allModalEntries = catRows.map(function (r) {
           return { label: r.category, value: finMoney(r.amount, currency) + ' (' + ((r.amount / catTotal) * 100).toFixed(1) + '%)', severity: 'nominal' };
@@ -4675,10 +4672,10 @@ data:
         if (catRows.length) {
           columns.push(h('div', {
             key: 'col-cats',
-            style: { flex: '1.35 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+            style: { flex: '0 0 auto', maxWidth: colCount > 1 ? '40%' : '100%', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
           },
-            h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '10px', overflow: 'hidden' } },
-              h('div', { style: { width: (donutSize + 4) + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' } },
+            h('div', { style: { flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden' } },
+              h('div', { style: { width: (donutSize + 2) + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' } },
                 h('svg', { width: donutSize, height: donutSize, viewBox: '0 0 ' + donutSize + ' ' + donutSize, style: { display: 'block' } },
                   slices.map(function (sl, idx) {
                     return h('path', {
@@ -4697,33 +4694,25 @@ data:
                   h('div', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, lineHeight: 1.2 } }, currency + ' \u00b7 ' + catRows.length + ' cat')
                 )
               ),
-              h('div', { style: { flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px', overflowY: 'auto' } },
+              h('div', { style: { display: 'table', borderCollapse: 'separate', borderSpacing: '0 2px', flexShrink: 0, maxHeight: '100%', overflowY: 'auto' } },
                 slices.map(function (sl, idx) {
-                  var pctBar = (sl.r.amount / maxCatAmt) * 100;
                   return h('div', {
                     key: 'cat-' + idx,
                     onMouseEnter: sl.handlers.onMouseEnter, onMouseMove: sl.handlers.onMouseMove, onMouseLeave: sl.handlers.onMouseLeave, onClick: sl.handlers.onClick,
-                    style: {
-                      position: 'relative', height: '20px', flexShrink: 0, borderRadius: '4px', overflow: 'hidden',
-                      background: t.surfaceRaised, border: '1px solid ' + t.line, cursor: 'pointer',
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px', gap: '6px'
-                    }
+                    style: { display: 'table-row', cursor: 'pointer' }
                   },
-                    h('div', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: pctBar.toFixed(1) + '%', background: sl.color, opacity: light ? 0.22 : 0.28, pointerEvents: 'none' } }),
-                    h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
-                      h('span', { style: { width: '5px', height: '5px', borderRadius: '1px', background: sl.color, flexShrink: 0 } }),
-                      h('span', { style: { fontSize: '10.5px', color: t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, sl.r.category)
+                    h('span', { style: { display: 'table-cell', verticalAlign: 'middle', paddingRight: '6px' } },
+                      h('span', { style: { display: 'block', width: '6px', height: '6px', borderRadius: '2px', background: sl.color } })
                     ),
-                    h('div', { style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', fontSize: '10px' } },
-                      h('span', { style: { color: t.inkStrong, fontWeight: 500 } }, sl.r.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-                      h('span', { style: { color: t.muted, width: '32px', textAlign: 'right', fontSize: '9px' } }, (sl.share * 100).toFixed(1) + '%')
-                    )
+                    h('span', { style: { display: 'table-cell', verticalAlign: 'middle', paddingRight: '10px', fontSize: '11px', lineHeight: '16px', color: t.ink, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, sl.r.category),
+                    h('span', { style: { display: 'table-cell', verticalAlign: 'middle', paddingRight: '8px', textAlign: 'right', fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', fontSize: '10.5px', lineHeight: '16px', color: t.inkStrong, fontWeight: 500, whiteSpace: 'nowrap' } }, sl.r.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
+                    h('span', { style: { display: 'table-cell', verticalAlign: 'middle', textAlign: 'right', fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', fontSize: '9.5px', lineHeight: '16px', color: t.muted, whiteSpace: 'nowrap' } }, (sl.share * 100).toFixed(1) + '%')
                   );
                 })
               )
             ),
-            h('div', { style: { height: '14px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, marginTop: '2px' } },
-              h('span', null, 'Posted net expenses \u00b7 transfers & income excluded'),
+            h('div', { style: { height: '14px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, marginTop: '2px', whiteSpace: 'nowrap' } },
+              h('span', null, 'Posted net \u00b7 excl. transfers'),
               daysElapsed > 0 ? h('span', null, finMoney(catTotal / daysElapsed, currency) + '/d pace') : null
             )
           ));
@@ -4733,7 +4722,7 @@ data:
           columns.push(h('div', {
             key: 'col-subs',
             style: {
-              flex: '1.15 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+              flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
               borderLeft: columns.length ? ('1px solid ' + t.line) : 'none',
               paddingLeft: columns.length ? '10px' : '0px'
             }
@@ -4746,7 +4735,17 @@ data:
                 })
               )
             ),
-            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', paddingRight: '2px' } },
+            h('div', {
+              style: {
+                flex: 1, minHeight: 0, overflowY: 'auto',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))',
+                gridAutoRows: 'minmax(24px, auto)',
+                gap: '3px',
+                alignContent: 'start',
+                paddingRight: '2px'
+              }
+            },
               subRows.map(function (r, idx) {
                 var st = sevStyle(r.severity, t);
                 var isNom = r.severity === 'nominal';
@@ -4778,23 +4777,20 @@ data:
                     callout: r.detail ? { label: r.severity !== 'nominal' ? 'Action:' : 'Note:', text: r.detail, severity: r.severity } : null
                   }
                 );
+                var rightChip = countdownText && r.severity !== 'nominal'
+                  ? renderStatusBadge(countdownText, st.bg, st.color, st.radius)
+                  : h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: isNom ? t.muted : t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 } }, priceText);
                 return h('div', {
                   key: 'sub-' + idx,
                   onMouseEnter: handlers.onMouseEnter, onMouseMove: handlers.onMouseMove, onMouseLeave: handlers.onMouseLeave, onClick: handlers.onClick,
                   style: {
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '3px 7px', flexShrink: 0,
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '5px', padding: '3px 6px',
                     background: isNom ? t.surfaceRaised : st.bg, border: '1px solid ' + (isNom ? t.line : st.border),
-                    borderRadius: isNom ? '6px' : st.radius, cursor: 'pointer', minWidth: 0
+                    borderRadius: isNom ? '6px' : st.radius, cursor: 'pointer', minWidth: 0, overflow: 'hidden'
                   }
                 },
-                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
-                    h('span', { style: { fontSize: '10.5px', fontWeight: isNom ? 500 : 700, color: isNom ? t.ink : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.name),
-                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, whiteSpace: 'nowrap', flexShrink: 0 } }, r.kind)
-                  ),
-                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
-                    countdownText ? renderStatusBadge(countdownText, isNom ? t.surface : st.bg, isNom ? t.muted : st.color, isNom ? '9999px' : st.radius) : null,
-                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', color: isNom ? t.muted : t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, priceText)
-                  )
+                  h('span', { style: { fontSize: '10.5px', fontWeight: isNom ? 500 : 700, color: isNom ? t.ink : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 } }, r.name),
+                  rightChip
                 );
               })
             )
@@ -4805,7 +4801,7 @@ data:
           columns.push(h('div', {
             key: 'col-cloud',
             style: {
-              flex: '0.95 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+              flex: '0 0 clamp(210px, 21%, 265px)', minWidth: '190px', display: 'flex', flexDirection: 'column', overflow: 'hidden',
               borderLeft: columns.length ? ('1px solid ' + t.line) : 'none',
               paddingLeft: columns.length ? '10px' : '0px'
             }
@@ -4814,7 +4810,7 @@ data:
               h('span', { style: { fontFamily: MONO_FONT, fontSize: '9px', fontWeight: 600, letterSpacing: '0.07em', color: t.faint, textTransform: 'uppercase' } }, 'Cloud & AI Quotas'),
               billingPeriod ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: t.muted, whiteSpace: 'nowrap' } }, billingPeriod) : null
             ),
-            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', paddingRight: '2px' } },
+            h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', paddingRight: '2px' } },
               provRows.map(function (p) {
                 var sev = provSev(p);
                 var st = sevStyle(sev, t);
@@ -4825,7 +4821,7 @@ data:
                   key: 'pr-' + p.id,
                   onMouseEnter: ph.onMouseEnter, onMouseMove: ph.onMouseMove, onMouseLeave: ph.onMouseLeave, onClick: ph.onClick,
                   style: {
-                    display: 'flex', flexDirection: 'column', gap: '3px', padding: '5px 7px', flexShrink: 0,
+                    display: 'flex', flexDirection: 'column', gap: '3px', padding: '4px 7px', flexShrink: 0,
                     background: isNom ? t.surfaceRaised : st.bg, border: '1px solid ' + (isNom ? t.line : st.border),
                     borderRadius: isNom ? '6px' : st.radius, cursor: 'pointer'
                   }
