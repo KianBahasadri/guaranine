@@ -422,7 +422,7 @@ data:
             {"refId": "U", "format": "table", "instant": true, "range": false, "expr": "max(up{job=\"grafana-pi\"})"},
             {"refId": "V", "format": "table", "instant": true, "range": false, "expr": "sum by(node) (rate(container_network_receive_errors_total{id=\"/\"}[5m]) + rate(container_network_transmit_errors_total{id=\"/\"}[5m]) + rate(container_network_receive_packets_dropped_total{id=\"/\"}[5m]) + rate(container_network_transmit_packets_dropped_total{id=\"/\"}[5m]))"}
           ],
-          "options": {"mode": "net-topology", "showHostIo": true, "dimSystemPods": true}
+          "options": {"mode": "net-topology", "showHostIo": true, "dimSystemPods": true, "publicIp": "15.235.45.200"}
         },
         {
           "id": 2, "type": "guaranine-cluster-cards", "title": "", "transparent": true,
@@ -829,7 +829,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.14.0"
+        "version": "0.14.1"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -4722,6 +4722,7 @@ data:
         var t = getTokens(light);
         var dimSystem = options.dimSystemPods !== false;
         var showHostIo = options.showHostIo !== false;
+        var publicIp = String(options.publicIp || '').trim();
         var rawNodes = buildClusterModel(series);
         if (!rawNodes.length) {
           return h('div', {
@@ -4893,7 +4894,7 @@ data:
         var hasPi = piUp !== null;
         var segCount = hasPi ? 3 : 2;
         var minGap = 24;
-        var pubW = Math.round(Math.max(138, Math.min(200, width * 0.145)));
+        var pubW = Math.round(Math.max(152, Math.min(220, width * 0.16)));
         var cloudW = Math.round(Math.max(240, Math.min(540, width * 0.36)));
         var hubW = Math.round(Math.max(176, Math.min(232, width * 0.175)));
         var piW = hasPi ? Math.round(Math.max(124, Math.min(164, width * 0.12))) : 0;
@@ -4932,19 +4933,20 @@ data:
         // Hover/modal descriptors for Band 1 infrastructure nodes
         var pubSev = ingresses.length > 0 ? 'danger' : (exposedSvcs.length > 0 ? 'caution' : 'nominal');
         var pubSt = sevStyle(pubSev, t);
-        var pubRows = [
+        var pubRows = (publicIp ? [{ label: 'Public IP', value: publicIp }] : []).concat([
           { label: 'ens3 Combined', value: fmtRate(ctrlIf.ens3Bps) },
           { label: 'Exposed Services', value: String(exposedSvcs.length) },
           { label: 'Ingresses', value: String(ingresses.length) }
-        ];
+        ]);
         var pubItems = exposedSvcs.map(function (s) {
           return { label: s.namespace + '/' + s.name, value: s.type, severity: s.type === 'LoadBalancer' ? 'danger' : 'caution' };
         }).concat(ingresses.map(function (ig) {
           return { label: ig.namespace + '/' + ig.name, value: 'Ingress', severity: 'danger' };
         }));
+        var pubSubtitle = publicIp ? (publicIp + ' \u00b7 external internet boundary (ens3)') : 'External internet boundary (ens3)';
         var pubH = hoverApi.custom(
           { kind: 'health', title: 'Public Edge', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, note: 'Click for exposed services & firewall note.' },
-          { title: 'Public Edge', subtitle: 'External internet boundary (ens3)', badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, callout: { label: 'Firewall Policy:', text: 'Host firewalls block direct LAN traffic; private host-to-host connections use Tailscale.', severity: 'nominal' }, items: { heading: 'Exposed Services & Ingresses', entries: pubItems } }
+          { title: 'Public Edge', subtitle: pubSubtitle, badge: exposedSvcs.length + ingresses.length > 0 ? 'EXPOSED' : 'CLOSED', severity: pubSev, rows: pubRows, callout: { label: 'Firewall Policy:', text: 'Host firewalls block direct LAN traffic; private host-to-host connections use Tailscale.', severity: 'nominal' }, items: { heading: 'Exposed Services & Ingresses', entries: pubItems } }
         );
 
         var cpLinkSev = cpOffline ? 'danger' : (cpDrops > 0 ? 'caution' : 'nominal');
@@ -5074,14 +5076,23 @@ data:
                 h('span', { style: { color: pubSev === 'nominal' ? t.muted : pubSt.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon('globe', 14)),
                 h('div', { style: { minWidth: 0 } },
                   h('div', { style: { fontSize: '11px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Public Edge'),
-                  h('div', { style: { fontFamily: MONO_FONT, fontSize: '8.5px', color: pubSev === 'nominal' ? t.muted : pubSt.color, whiteSpace: 'nowrap' } },
-                    (exposedSvcs.length + ingresses.length) > 0
-                      ? (exposedSvcs.length + ' NP \u00b7 ' + ingresses.length + ' Ing')
-                      : ('ens3 ' + fmtRate(ctrlIf.ens3Bps))
+                  h('div', { style: { fontFamily: MONO_FONT, fontSize: publicIp ? '9px' : '8.5px', color: pubSev === 'nominal' ? t.muted : pubSt.color, whiteSpace: 'nowrap' } },
+                    publicIp
+                      ? publicIp
+                      : ((exposedSvcs.length + ingresses.length) > 0
+                        ? (exposedSvcs.length + ' NP \u00b7 ' + ingresses.length + ' Ing')
+                        : ('ens3 ' + fmtRate(ctrlIf.ens3Bps)))
                   )
                 )
               ),
-              pubW >= 166 ? renderStatusBadge(fmtRate(ctrlIf.ens3Bps), t.surface, pubSev === 'nominal' ? t.muted : pubSt.color, '9999px') : null
+              pubW >= 172 ? renderStatusBadge(
+                (publicIp && (exposedSvcs.length + ingresses.length) > 0)
+                  ? (ingresses.length > 0 ? (exposedSvcs.length + ' NP \u00b7 ' + ingresses.length + ' Ing') : (exposedSvcs.length + ' NP'))
+                  : fmtRate(ctrlIf.ens3Bps),
+                t.surface,
+                pubSev === 'nominal' ? t.muted : pubSt.color,
+                '9999px'
+              ) : null
             ),
 
             // 2. CLOUD · OVH BHS5 zone — dashed frame + Lucide Cloud housing live controlplane card
