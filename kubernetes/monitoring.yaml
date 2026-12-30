@@ -841,7 +841,7 @@ data:
       "id": "guaranine-cluster-cards",
       "info": {
         "description": "Zero-waste nested treemap of hosts and pods",
-        "version": "0.18.3"
+        "version": "0.19.0"
       },
       "dependencies": {
         "grafanaVersion": ">=10.0.0",
@@ -5580,6 +5580,859 @@ data:
         );
       }
 
+      // ---- Generic data-free Online Presence / Social panel modes (dark-cockpit, private inline CSV) ----
+      function socFmtNum(val) {
+        var n = finNum(val);
+        if (n === null) { return String(val || '\u2014'); }
+        var abs = Math.abs(n);
+        if (abs >= 1000000) { return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M'; }
+        if (abs >= 10000) { return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'; }
+        if (abs >= 1000) { return Math.round(n).toLocaleString(); }
+        if (Math.floor(n) !== n) { return n.toFixed(1); }
+        return String(Math.round(n));
+      }
+
+      function socFmtDelta(pct) {
+        var n = finNum(pct);
+        if (n === null) { return ''; }
+        var sign = n > 0 ? '+' : '';
+        return sign + n.toFixed(1).replace(/\.0$/, '') + '%';
+      }
+
+      function socNormalizeSev(val) {
+        var s = String(val || 'nominal').trim().toLowerCase();
+        if (s === 'danger' || s === 'critical' || s === 'error') { return 'danger'; }
+        if (s === 'caution' || s === 'warn' || s === 'warning') { return 'caution'; }
+        return 'nominal';
+      }
+
+      // 1. Channel Scoreboard: compact multi-platform cards with inline sparklines and cadence bars
+      function renderSocialChannelsPanel(series, width, height, hoverApi, options, light) {
+        var t = getTokens(light);
+        var raw = extractTableRows(series);
+        var channels = raw.map(function (r) {
+          var sparkRaw = String(r.sparkline || '').trim();
+          var spark = sparkRaw ? sparkRaw.split('|').map(function (x) { return finNum(x); }).filter(function (x) { return x !== null; }) : [];
+          var cadPct = finNum(r.cadence_pct);
+          if (cadPct === null) { cadPct = 0; }
+          cadPct = Math.max(0, Math.min(100, cadPct));
+          return {
+            platform: String(r.platform || r.name || '').trim(),
+            icon: String(r.icon || 'globe').trim().toLowerCase(),
+            handle: String(r.handle || '').trim(),
+            primaryLabel: String(r.primary_label || 'Audience').trim(),
+            primaryValue: finNum(r.primary_value),
+            primaryRaw: String(r.primary_value || '').trim(),
+            audienceCount: r.audience_num !== undefined && r.audience_num !== '' ? finNum(r.audience_num) : finNum(r.primary_value),
+            deltaPct: finNum(r.delta_pct),
+            secondaryLabel: String(r.secondary_label || '').trim(),
+            secondaryValue: String(r.secondary_value || '').trim(),
+            reachLabel: String(r.reach_label || '30d Reach').trim(),
+            reachValue: String(r.reach_value || '\u2014').trim(),
+            reachNum: finNum(r.reach_num),
+            engagementLabel: String(r.engagement_label || 'Eng.').trim(),
+            engagementValue: String(r.engagement_value || '\u2014').trim(),
+            cadenceLabel: String(r.cadence_label || '').trim(),
+            cadencePct: cadPct,
+            lastActive: String(r.last_active || '').trim(),
+            spark: spark,
+            severity: socNormalizeSev(r.severity),
+            statusBadge: String(r.status_badge || '').trim(),
+            detail: String(r.detail || '').trim(),
+            action: String(r.action || '').trim()
+          };
+        }).filter(function (c) { return !!c.platform; });
+
+        if (!channels.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No channel metrics available.');
+        }
+
+        var totalAudience = 0;
+        var totalReach = 0;
+        var cautionCount = 0;
+        var dangerCount = 0;
+        for (var i = 0; i < channels.length; i++) {
+          if (channels[i].audienceCount !== null) { totalAudience += channels[i].audienceCount; }
+          if (channels[i].reachNum !== null) { totalReach += channels[i].reachNum; }
+          if (channels[i].severity === 'caution') { cautionCount += 1; }
+          if (channels[i].severity === 'danger') { dangerCount += 1; }
+        }
+
+        function renderSparkline(pts, sev) {
+          if (!pts || pts.length < 2) { return null; }
+          var sw = 58;
+          var sh = 20;
+          var pad = 2;
+          var lo = pts[0];
+          var hi = pts[0];
+          for (var k = 1; k < pts.length; k++) {
+            if (pts[k] < lo) { lo = pts[k]; }
+            if (pts[k] > hi) { hi = pts[k]; }
+          }
+          var span = hi - lo;
+          if (span <= 0) { span = 1; }
+          var coords = [];
+          for (var j = 0; j < pts.length; j++) {
+            var px = pad + (j / (pts.length - 1)) * (sw - pad * 2);
+            var py = pad + (1 - (pts[j] - lo) / span) * (sh - pad * 2);
+            coords.push(px.toFixed(1) + ',' + py.toFixed(1));
+          }
+          var lastPt = coords[coords.length - 1].split(',');
+          var strokeCol = sev === 'danger' ? t.danger : (sev === 'caution' ? t.caution : (light ? '#4d6670' : '#738e99'));
+          return h('svg', {
+            width: sw, height: sh, viewBox: '0 0 ' + sw + ' ' + sh,
+            'aria-hidden': 'true', focusable: 'false',
+            style: { display: 'block', flexShrink: 0, overflow: 'visible' }
+          },
+            h('polyline', {
+              fill: 'none', stroke: strokeCol, strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round',
+              points: coords.join(' ')
+            }),
+            h('circle', { cx: lastPt[0], cy: lastPt[1], r: 2, fill: strokeCol })
+          );
+        }
+
+        return h('div', {
+          style: {
+            width: width + 'px', height: height + 'px', boxSizing: 'border-box',
+            padding: '7px 10px', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+            background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px'
+          }
+        },
+          h('div', { style: { height: '24px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' } },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Channels'),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 } },
+              renderStatusBadge(channels.length + ' channels', t.surfaceRaised, t.muted, '9999px'),
+              totalAudience > 0 ? renderStatusBadge(socFmtNum(totalAudience) + ' audience', t.surfaceRaised, t.muted, '9999px') : null,
+              totalReach > 0 ? renderStatusBadge(socFmtNum(totalReach) + ' 30d reach', t.surfaceRaised, t.muted, '9999px') : null,
+              cautionCount > 0 ? renderStatusBadge(cautionCount + ' attention', t.cautionSoft, t.caution, '4px') : null,
+              dangerCount > 0 ? renderStatusBadge(dangerCount + ' issue', t.dangerSoft, t.danger, '0px') : null
+            )
+          ),
+          h('div', {
+            style: {
+              flex: 1, minHeight: 0, overflowY: 'auto',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: '6px',
+              alignItems: 'stretch'
+            }
+          },
+            channels.map(function (ch, idx) {
+              var st = sevStyle(ch.severity, t);
+              var isNom = ch.severity === 'nominal';
+              var heroVal = ch.primaryValue !== null ? socFmtNum(ch.primaryValue) : (ch.primaryRaw || '\u2014');
+              var deltaStr = socFmtDelta(ch.deltaPct);
+              var deltaColor = t.muted;
+              if (ch.deltaPct !== null && ch.deltaPct <= -15) {
+                deltaColor = t.danger;
+              } else if (ch.deltaPct !== null && ch.deltaPct < -3) {
+                deltaColor = t.caution;
+              }
+              var badgeText = ch.statusBadge || ch.cadenceLabel;
+              var ttRows = [];
+              if (ch.handle) { ttRows.push({ label: 'Handle', value: ch.handle }); }
+              ttRows.push({ label: ch.primaryLabel, value: heroVal + (deltaStr ? (' (' + deltaStr + ' 30d)') : '') });
+              ttRows.push({ label: ch.reachLabel, value: ch.reachValue });
+              ttRows.push({ label: ch.engagementLabel, value: ch.engagementValue });
+              if (ch.secondaryLabel) { ttRows.push({ label: ch.secondaryLabel, value: ch.secondaryValue || '\u2014' }); }
+              if (ch.lastActive) { ttRows.push({ label: 'Last Active', value: ch.lastActive }); }
+
+              var modalRows = ttRows.slice();
+              if (ch.spark.length >= 2) {
+                var sLo = Math.min.apply(null, ch.spark);
+                var sHi = Math.max.apply(null, ch.spark);
+                modalRows.push({ label: '12-Wk Range', value: socFmtNum(sLo) + ' \u2013 ' + socFmtNum(sHi) });
+              }
+
+              var handlers = hoverApi.custom(
+                {
+                  kind: 'health',
+                  title: ch.platform,
+                  badge: badgeText || ch.severity.toUpperCase(),
+                  severity: ch.severity,
+                  rows: ttRows,
+                  note: ch.detail || 'Click for channel summary.'
+                },
+                {
+                  title: ch.platform,
+                  subtitle: ch.handle || ch.primaryLabel,
+                  badge: badgeText || ch.severity.toUpperCase(),
+                  severity: ch.severity,
+                  rows: modalRows,
+                  callout: ch.action
+                    ? { label: isNom ? 'Note:' : 'Action:', text: ch.action, severity: ch.severity }
+                    : (ch.detail ? { label: 'Overview:', text: ch.detail, severity: 'nominal' } : null)
+                }
+              );
+
+              var barFill = ch.severity === 'danger' ? t.danger : (ch.severity === 'caution' ? t.caution : t.controlSelected);
+
+              return h('div', {
+                key: 'soc-ch-' + idx,
+                onMouseEnter: handlers.onMouseEnter,
+                onMouseMove: handlers.onMouseMove,
+                onMouseLeave: handlers.onMouseLeave,
+                onClick: handlers.onClick,
+                style: {
+                  padding: '7px 9px',
+                  background: isNom ? t.surfaceRaised : st.bg,
+                  border: '1px solid ' + (isNom ? t.line : st.border),
+                  borderRadius: isNom ? '6px' : st.radius,
+                  display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '5px',
+                  cursor: 'pointer', overflow: 'hidden', minWidth: 0
+                }
+              },
+                h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '5px', minWidth: 0 } },
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 } },
+                    h('span', { style: { color: isNom ? t.muted : st.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon(ch.icon, 13)),
+                    h('span', { style: { fontSize: '11.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, ch.platform)
+                  ),
+                  badgeText ? h('span', {
+                    style: {
+                      fontFamily: MONO_FONT, fontSize: '8.5px', fontWeight: 600,
+                      padding: '1px 5px', borderRadius: isNom ? '9999px' : st.radius,
+                      background: isNom ? t.surface : st.bg,
+                      color: isNom ? t.muted : st.color,
+                      whiteSpace: 'nowrap', flexShrink: 0
+                    }
+                  }, badgeText) : null
+                ),
+                h('div', { style: { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '6px', minWidth: 0 } },
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '5px', minWidth: 0 } },
+                      h('span', { style: { fontFamily: MONO_FONT, fontSize: '18px', fontWeight: 700, color: t.inkStrong, lineHeight: 1, fontVariantNumeric: 'tabular-nums' } }, heroVal),
+                      deltaStr ? h('span', { style: { fontFamily: MONO_FONT, fontSize: '9.5px', fontWeight: 600, color: deltaColor, fontVariantNumeric: 'tabular-nums' } }, deltaStr) : null
+                    ),
+                    h('div', { style: { fontSize: '9px', color: t.muted, fontFamily: UI_FONT, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, ch.primaryLabel)
+                  ),
+                  renderSparkline(ch.spark, ch.severity)
+                ),
+                h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '4px', paddingTop: '3px', borderTop: '1px solid ' + t.line } },
+                  [
+                    { lbl: ch.reachLabel, val: ch.reachValue },
+                    { lbl: ch.engagementLabel, val: ch.engagementValue },
+                    { lbl: ch.secondaryLabel || 'Active', val: ch.secondaryValue || ch.lastActive || '\u2014' }
+                  ].map(function (cell, ci) {
+                    return h('div', { key: 'sc-m-' + ci, style: { minWidth: 0 } },
+                      h('div', { style: { fontSize: '8px', color: t.faint, fontFamily: MONO_FONT, textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, cell.lbl),
+                      h('div', { style: { fontSize: '10px', fontWeight: 600, color: t.ink, fontFamily: MONO_FONT, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, cell.val)
+                    );
+                  })
+                ),
+                h('div', { style: { height: '3px', width: '100%', background: t.surface, borderRadius: '2px', overflow: 'hidden', flexShrink: 0 } },
+                  h('div', { style: { height: '100%', width: ch.cadencePct + '%', background: barFill, borderRadius: '2px' } })
+                )
+              );
+            })
+          )
+        );
+      }
+
+      // 2. Audience & Reach Trajectory: interactive platform/metric filter + 12-mo observed + 3-mo Damped Holt forecast
+      function SocialGrowthPanel(props) {
+        var series = props.series;
+        var width = props.width;
+        var height = props.height;
+        var hoverApi = props.hoverApi;
+        var options = props.options || {};
+        var light = props.light;
+        var t = getTokens(light);
+
+        var selState = React.useState('All');
+        var selectedChannel = selState[0];
+        var setSelectedChannel = selState[1];
+
+        var metricState = React.useState('audience');
+        var metricMode = metricState[0];
+        var setMetricMode = metricState[1];
+
+        var hoverState = React.useState(null);
+        var hoverIdx = hoverState[0];
+        var setHoverIdx = hoverState[1];
+
+        var forecastMonths = Math.max(1, Math.min(12, Math.round(finNum(options.forecastMonths) || 3)));
+        var raw = extractTableRows(series);
+
+        var platforms = [];
+        var platformSeen = {};
+        var byMonth = {};
+        for (var i = 0; i < raw.length; i++) {
+          var r = raw[i];
+          var ym = String(r.month || '').trim();
+          var plat = String(r.platform || '').trim();
+          if (!/^\d{4}-\d{2}$/.test(ym) || !plat) { continue; }
+          if (!platformSeen[plat]) {
+            platformSeen[plat] = true;
+            platforms.push(plat);
+          }
+          if (!byMonth[ym]) { byMonth[ym] = {}; }
+          byMonth[ym][plat] = {
+            audience: Math.max(0, finNum(r.audience) || 0),
+            reach: Math.max(0, finNum(r.reach) || 0),
+            posts: Math.max(0, finNum(r.posts) || 0),
+            note: String(r.note || '').trim()
+          };
+        }
+
+        var monthKeys = Object.keys(byMonth).sort();
+        if (!monthKeys.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No growth history available.');
+        }
+
+        var activeChannel = (selectedChannel !== 'All' && !platformSeen[selectedChannel]) ? 'All' : selectedChannel;
+
+        var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        function addMonths(ym, delta) {
+          var parts = ym.split('-');
+          var y = Number(parts[0]);
+          var m = Number(parts[1]) - 1 + delta;
+          y += Math.floor(m / 12);
+          m = ((m % 12) + 12) % 12;
+          return y + '-' + (m < 9 ? '0' : '') + (m + 1);
+        }
+        function shortMo(ym, showYr) {
+          var parts = ym.split('-');
+          var mo = monthNames[Number(parts[1]) - 1] || ym;
+          return showYr ? (mo + " '" + parts[0].slice(2)) : mo;
+        }
+
+        var obsPoints = monthKeys.map(function (ym) {
+          var mMap = byMonth[ym];
+          var val = 0;
+          var posts = 0;
+          var notes = [];
+          var breakdown = [];
+          for (var pi = 0; pi < platforms.length; pi++) {
+            var pName = platforms[pi];
+            var rec = mMap[pName];
+            if (!rec) { continue; }
+            var pVal = metricMode === 'reach' ? rec.reach : rec.audience;
+            if (activeChannel === 'All' || activeChannel === pName) {
+              val += pVal;
+              posts += rec.posts;
+              if (rec.note) { notes.push(pName + ': ' + rec.note); }
+            }
+            breakdown.push({ platform: pName, val: pVal, posts: rec.posts, note: rec.note });
+          }
+          return {
+            month: ym,
+            val: val,
+            posts: posts,
+            notes: notes,
+            breakdown: breakdown,
+            isForecast: false,
+            low: val,
+            high: val
+          };
+        });
+
+        // Damped Holt ETS(A,Ad,N) forecast
+        var yVals = obsPoints.map(function (p) { return p.val; });
+        var n = yVals.length;
+        var alpha = 0.45;
+        var beta = 0.18;
+        var phi = 0.82;
+        var level = yVals[0];
+        var trend = n >= 2 ? (yVals[n - 1] - yVals[0]) / (n - 1) : 0;
+        var meanY = yVals.reduce(function (a, b) { return a + b; }, 0) / n;
+        var maxSlope = 0.25 * Math.max(meanY, 1);
+        trend = Math.max(-maxSlope, Math.min(maxSlope, trend));
+        var residuals = [];
+        for (var ti = 1; ti < n; ti++) {
+          var pred = level + phi * trend;
+          residuals.push(yVals[ti] - pred);
+          var prevLvl = level;
+          level = alpha * yVals[ti] + (1 - alpha) * pred;
+          trend = beta * (level - prevLvl) + (1 - beta) * phi * trend;
+        }
+        var resVar = 0;
+        if (residuals.length) {
+          for (var ri = 0; ri < residuals.length; ri++) { resVar += residuals[ri] * residuals[ri]; }
+          resVar /= residuals.length;
+        }
+        var baseSigma = Math.max(Math.sqrt(resVar), 0.05 * Math.max(level, 1));
+        var lastYm = obsPoints[n - 1].month;
+        var allPoints = obsPoints.slice();
+        var dampSum = 0;
+        for (var fi = 1; fi <= forecastMonths; fi++) {
+          dampSum += Math.pow(phi, fi);
+          var fVal = Math.max(0, level + dampSum * trend);
+          var sig = baseSigma * Math.sqrt(fi);
+          allPoints.push({
+            month: addMonths(lastYm, fi),
+            val: fVal,
+            posts: null,
+            notes: [],
+            breakdown: [],
+            isForecast: true,
+            low: Math.max(0, fVal - sig),
+            high: fVal + sig
+          });
+        }
+
+        var latestObs = obsPoints[n - 1].val;
+        var prevObs = n >= 2 ? obsPoints[n - 2].val : latestObs;
+        var momPct = prevObs > 0 ? ((latestObs - prevObs) / prevObs) * 100 : 0;
+        var endFc = allPoints[allPoints.length - 1].val;
+        var fcPct = latestObs > 0 ? ((endFc - latestObs) / latestObs) * 100 : 0;
+
+        // SVG dimensions
+        var padX = 10;
+        var padY = 7;
+        var hdrH = 52;
+        var ftrH = 16;
+        var plotW = Math.max(180, width - padX * 2);
+        var plotH = Math.max(90, height - padY * 2 - hdrH - ftrH - 6);
+        var mLeft = 42;
+        var mRight = 14;
+        var mTop = 10;
+        var mBottom = 20;
+        var innerW = Math.max(80, plotW - mLeft - mRight);
+        var innerH = Math.max(50, plotH - mTop - mBottom);
+
+        var minY = Infinity;
+        var maxY = 0;
+        for (var yi = 0; yi < allPoints.length; yi++) {
+          var pt = allPoints[yi];
+          var loCandidate = pt.isForecast ? pt.low : pt.val;
+          var hiCandidate = pt.isForecast ? pt.high : pt.val;
+          if (loCandidate < minY) { minY = loCandidate; }
+          if (hiCandidate > maxY) { maxY = hiCandidate; }
+        }
+        if (!isFinite(minY)) { minY = 0; }
+        if (metricMode === 'reach' || minY < maxY * 0.25) { minY = 0; }
+        else { minY = Math.max(0, minY - (maxY - minY) * 0.15); }
+        if (maxY <= minY) { maxY = minY + 10; }
+        maxY = maxY + (maxY - minY) * 0.08;
+
+        function xFor(idx) {
+          if (allPoints.length <= 1) { return mLeft + innerW / 2; }
+          return mLeft + (idx / (allPoints.length - 1)) * innerW;
+        }
+        function yFor(v) {
+          return mTop + (1 - (v - minY) / (maxY - minY)) * innerH;
+        }
+
+        var obsPathParts = [];
+        var obsAreaParts = [];
+        for (var oi = 0; oi < n; oi++) {
+          var ox = xFor(oi);
+          var oy = yFor(obsPoints[oi].val);
+          obsPathParts.push((oi === 0 ? 'M ' : 'L ') + ox.toFixed(1) + ' ' + oy.toFixed(1));
+          obsAreaParts.push((oi === 0 ? 'M ' : 'L ') + ox.toFixed(1) + ' ' + oy.toFixed(1));
+        }
+        if (n >= 2) {
+          obsAreaParts.push('L ' + xFor(n - 1).toFixed(1) + ' ' + (mTop + innerH).toFixed(1));
+          obsAreaParts.push('L ' + xFor(0).toFixed(1) + ' ' + (mTop + innerH).toFixed(1) + ' Z');
+        }
+
+        var fcPathParts = ['M ' + xFor(n - 1).toFixed(1) + ' ' + yFor(obsPoints[n - 1].val).toFixed(1)];
+        var bandTop = ['M ' + xFor(n - 1).toFixed(1) + ' ' + yFor(obsPoints[n - 1].val).toFixed(1)];
+        var bandBot = [];
+        for (var fci = n; fci < allPoints.length; fci++) {
+          var fx = xFor(fci);
+          fcPathParts.push('L ' + fx.toFixed(1) + ' ' + yFor(allPoints[fci].val).toFixed(1));
+          bandTop.push('L ' + fx.toFixed(1) + ' ' + yFor(allPoints[fci].high).toFixed(1));
+          bandBot.unshift('L ' + fx.toFixed(1) + ' ' + yFor(allPoints[fci].low).toFixed(1));
+        }
+        var bandPath = bandTop.join(' ') + ' ' + bandBot.join(' ') + ' Z';
+
+        var tickCount = 4;
+        var yTicks = [];
+        for (var tk = 0; tk <= tickCount; tk++) {
+          yTicks.push(minY + ((maxY - minY) * tk) / tickCount);
+        }
+
+        var pillStyle = function (active) {
+          return {
+            background: active ? t.actionPrimary : 'transparent',
+            border: '1px solid ' + (active ? t.lineStrong : t.line),
+            color: active ? t.inkStrong : t.muted,
+            borderRadius: '4px',
+            padding: '1px 6px',
+            fontSize: '9.5px',
+            fontWeight: active ? 600 : 500,
+            fontFamily: UI_FONT,
+            cursor: 'pointer',
+            lineHeight: 1.35,
+            whiteSpace: 'nowrap'
+          };
+        };
+
+        var metricTitle = metricMode === 'reach' ? 'Monthly Reach & Activity' : 'Audience Growth';
+        var dividerX = xFor(n - 1);
+
+        return h('div', {
+          style: {
+            width: width + 'px', height: height + 'px', boxSizing: 'border-box',
+            padding: padY + 'px ' + padX + 'px',
+            display: 'flex', flexDirection: 'column', overflow: 'hidden',
+            background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px'
+          }
+        },
+          h('div', { style: { flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', minWidth: 0 } },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
+                h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, metricTitle),
+                renderStatusBadge(socFmtNum(latestObs) + ' (' + socFmtDelta(momPct) + ' MoM)', t.surfaceRaised, momPct < -5 ? t.caution : t.muted, momPct < -5 ? '4px' : '9999px'),
+                renderStatusBadge('+' + forecastMonths + 'm: ' + socFmtNum(endFc) + ' (' + socFmtDelta(fcPct) + ')', t.derivedSoft, t.derived, '9999px')
+              ),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 } },
+                h('button', { type: 'button', onClick: function () { setMetricMode('audience'); }, style: pillStyle(metricMode === 'audience') }, 'Audience'),
+                h('button', { type: 'button', onClick: function () { setMetricMode('reach'); }, style: pillStyle(metricMode === 'reach') }, 'Reach')
+              )
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '4px', overflowX: 'auto', scrollbarWidth: 'none' } },
+              ['All'].concat(platforms).map(function (pl) {
+                return h('button', {
+                  key: 'sg-ch-' + pl,
+                  type: 'button',
+                  onClick: function () { setSelectedChannel(pl); },
+                  style: pillStyle(activeChannel === pl)
+                }, pl);
+              })
+            )
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, position: 'relative' } },
+            h('svg', {
+              width: plotW, height: plotH, viewBox: '0 0 ' + plotW + ' ' + plotH,
+              style: { display: 'block', width: '100%', height: '100%' }
+            },
+              yTicks.map(function (tv, ti2) {
+                var gy = yFor(tv);
+                return h('g', { key: 'yg-' + ti2 },
+                  h('line', { x1: mLeft, x2: mLeft + innerW, y1: gy, y2: gy, stroke: t.line, strokeWidth: 1, strokeDasharray: ti2 === 0 ? 'none' : '2 3' }),
+                  h('text', { x: mLeft - 6, y: gy + 3, textAnchor: 'end', fill: t.faint, fontSize: 9.5, fontFamily: MONO_FONT }, socFmtNum(tv))
+                );
+              }),
+              h('line', { x1: dividerX, x2: dividerX, y1: mTop, y2: mTop + innerH, stroke: t.lineStrong, strokeWidth: 1, strokeDasharray: '3 3' }),
+              allPoints.length > n ? h('path', { d: bandPath, fill: t.derivedSoft, stroke: 'none' }) : null,
+              n >= 2 ? h('path', { d: obsAreaParts.join(' '), fill: t.accent, fillOpacity: light ? 0.08 : 0.07, stroke: 'none' }) : null,
+              h('path', { d: obsPathParts.join(' '), fill: 'none', stroke: t.accent, strokeWidth: 1.8, strokeLinejoin: 'round', strokeLinecap: 'round' }),
+              allPoints.length > n ? h('path', { d: fcPathParts.join(' '), fill: 'none', stroke: t.derived, strokeWidth: 1.7, strokeDasharray: '4 3', strokeLinejoin: 'round', strokeLinecap: 'round' }) : null,
+              hoverIdx !== null && allPoints[hoverIdx] ? h('line', {
+                x1: xFor(hoverIdx), x2: xFor(hoverIdx), y1: mTop, y2: mTop + innerH,
+                stroke: t.lineStrong, strokeWidth: 1
+              }) : null,
+              allPoints.map(function (pt, idx) {
+                var cx = xFor(idx);
+                var cy = yFor(pt.val);
+                var isHov = hoverIdx === idx;
+                var col = pt.isForecast ? t.derived : t.accent;
+                var step = allPoints.length > 10 ? 2 : 1;
+                var showLbl = idx === 0 || idx === n - 1 || idx === allPoints.length - 1 || (idx % step === 0);
+                var showYr = idx === 0 || pt.month.endsWith('-01');
+                var prevVal = idx > 0 ? allPoints[idx - 1].val : null;
+                var dPct = (prevVal !== null && prevVal > 0) ? ((pt.val - prevVal) / prevVal) * 100 : null;
+                var ttRows = [
+                  { label: metricMode === 'reach' ? 'Monthly Reach' : 'Audience', value: socFmtNum(pt.val) }
+                ];
+                if (dPct !== null) { ttRows.push({ label: 'MoM Delta', value: socFmtDelta(dPct) }); }
+                if (pt.isForecast) {
+                  ttRows.push({ label: '68% Range (\u00b11\u03c3)', value: socFmtNum(pt.low) + ' \u2013 ' + socFmtNum(pt.high) });
+                } else {
+                  if (pt.posts > 0) { ttRows.push({ label: 'Published / Activity', value: String(pt.posts) }); }
+                  if (activeChannel === 'All' && pt.breakdown.length) {
+                    for (var bi = 0; bi < pt.breakdown.length; bi++) {
+                      ttRows.push({ label: pt.breakdown[bi].platform, value: socFmtNum(pt.breakdown[bi].val) });
+                    }
+                  }
+                }
+                var modalSpec = {
+                  title: shortMo(pt.month, true) + ' \u00b7 ' + (activeChannel === 'All' ? 'All Channels' : activeChannel),
+                  subtitle: (pt.isForecast ? 'Damped Holt Forecast' : 'Observed Monthly Snapshot') + ' \u00b7 ' + metricTitle,
+                  badge: pt.isForecast ? 'FORECAST' : 'OBSERVED',
+                  severity: 'nominal',
+                  rows: ttRows.slice(0, 4),
+                  items: (!pt.isForecast && pt.breakdown.length) ? {
+                    heading: 'Channel Breakdown (' + pt.breakdown.length + ')',
+                    entries: pt.breakdown.map(function (b) {
+                      return {
+                        label: b.platform + (b.posts ? (' \u00b7 ' + b.posts + ' items') : ''),
+                        value: socFmtNum(b.val),
+                        severity: 'nominal'
+                      };
+                    })
+                  } : null,
+                  callout: pt.notes.length
+                    ? { label: 'Notes:', text: pt.notes.join(' \u00b7 '), severity: 'nominal' }
+                    : (pt.isForecast ? { label: 'Model:', text: 'Damped Holt linear trend ETS(A,Ad,N) (\u03b1=0.45, \u03b2=0.18, \u03c6=0.82) with \u00b11\u03c3 residual band.', severity: 'nominal' } : null)
+                };
+                var handlers = hoverApi.custom(
+                  {
+                    kind: 'health',
+                    title: shortMo(pt.month, true) + ' \u00b7 ' + activeChannel,
+                    badge: pt.isForecast ? 'FORECAST' : metricMode.toUpperCase(),
+                    severity: 'nominal',
+                    rows: ttRows,
+                    note: pt.notes.length ? pt.notes[0] : 'Click for full monthly breakdown.'
+                  },
+                  modalSpec
+                );
+                var colW = allPoints.length > 1 ? (innerW / (allPoints.length - 1)) : innerW;
+                return h('g', { key: 'pt-' + idx },
+                  h('circle', {
+                    cx: cx, cy: cy,
+                    r: isHov ? 4 : 2.4,
+                    fill: pt.isForecast ? t.surface : col,
+                    stroke: col,
+                    strokeWidth: isHov ? 2 : 1.4
+                  }),
+                  showLbl ? h('text', {
+                    x: cx, y: mTop + innerH + 14, textAnchor: 'middle',
+                    fill: pt.isForecast ? t.derived : t.faint, fontSize: 9, fontFamily: MONO_FONT
+                  }, shortMo(pt.month, showYr)) : null,
+                  h('rect', {
+                    x: Math.max(mLeft, cx - colW / 2),
+                    y: mTop,
+                    width: Math.max(8, colW),
+                    height: innerH + mBottom,
+                    fill: 'transparent',
+                    style: { cursor: 'pointer' },
+                    onMouseEnter: function (e) { setHoverIdx(idx); handlers.onMouseEnter(e); },
+                    onMouseMove: function (e) { setHoverIdx(idx); handlers.onMouseMove(e); },
+                    onMouseLeave: function () { setHoverIdx(null); handlers.onMouseLeave(); },
+                    onClick: handlers.onClick
+                  })
+                );
+              })
+            )
+          ),
+          h('div', { style: { height: ftrH + 'px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '9.5px', color: t.faint, fontFamily: MONO_FONT } },
+            h('span', null, n + ' mo observed \u00b7 ' + forecastMonths + ' mo forecast (ETS)'),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', color: t.muted } },
+                h('span', { style: { width: '10px', height: '2px', background: t.accent, display: 'inline-block' } }),
+                'Observed'
+              ),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', color: t.muted } },
+                h('span', { style: { width: '10px', height: '0', borderTop: '2px dashed ' + t.derived, display: 'inline-block' } }),
+                'Forecast \u00b11\u03c3'
+              )
+            )
+          )
+        );
+      }
+
+      // 3. Content, Repos & Digital Footprint: filterable table (Target A) + dense brand/web hygiene tiles (Target B)
+      function SocialFootprintPanel(props) {
+        var series = props.series;
+        var width = props.width;
+        var height = props.height;
+        var hoverApi = props.hoverApi;
+        var light = props.light;
+        var t = getTokens(light);
+
+        var tabState = React.useState('all');
+        var kindFilter = tabState[0];
+        var setKindFilter = tabState[1];
+
+        var rowHovState = React.useState(null);
+        var hoveredRow = rowHovState[0];
+        var setHoveredRow = rowHovState[1];
+
+        var itemsRaw = extractTableRows(series, 'A');
+        var hygieneRaw = extractTableRows(series, 'B');
+
+        var items = itemsRaw.map(function (r) {
+          return {
+            kind: String(r.kind || 'content').trim().toLowerCase(),
+            platform: String(r.platform || '').trim(),
+            icon: String(r.icon || 'globe').trim().toLowerCase(),
+            title: String(r.title || '').trim(),
+            metricLabel: String(r.metric_label || 'Metric').trim(),
+            metricValue: String(r.metric_value || '\u2014').trim(),
+            secondaryLabel: String(r.secondary_label || '').trim(),
+            secondaryValue: String(r.secondary_value || '\u2014').trim(),
+            recency: String(r.recency || '').trim(),
+            url: String(r.url || '').trim(),
+            severity: socNormalizeSev(r.severity),
+            detail: String(r.detail || '').trim()
+          };
+        }).filter(function (x) { return !!x.title; });
+
+        var hygiene = hygieneRaw.map(function (r) {
+          return {
+            item: String(r.item || r.name || '').trim(),
+            category: String(r.category || '').trim(),
+            statusLabel: String(r.status_label || 'OK').trim(),
+            severity: socNormalizeSev(r.severity),
+            detail: String(r.detail || '').trim(),
+            action: String(r.action || '').trim(),
+            url: String(r.url || '').trim()
+          };
+        }).filter(function (x) { return !!x.item; });
+
+        var sevOrder = { danger: 0, caution: 1, nominal: 2 };
+        hygiene.sort(function (a, b) {
+          if (sevOrder[a.severity] !== sevOrder[b.severity]) { return sevOrder[a.severity] - sevOrder[b.severity]; }
+          return a.item.localeCompare(b.item);
+        });
+
+        if (!items.length && !hygiene.length) {
+          return h('div', {
+            style: { width: width + 'px', height: height + 'px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.muted, fontSize: '12px', fontFamily: UI_FONT }
+          }, 'No content or footprint records available.');
+        }
+
+        var filtered = kindFilter === 'all' ? items : items.filter(function (it) { return it.kind === kindFilter; });
+        var issueCount = hygiene.filter(function (x) { return x.severity !== 'nominal'; }).length;
+
+        var tabBtnStyle = function (active) {
+          return {
+            background: active ? t.actionPrimary : 'transparent',
+            border: '1px solid ' + (active ? t.lineStrong : t.line),
+            color: active ? t.inkStrong : t.muted,
+            borderRadius: '4px',
+            padding: '1px 6px',
+            fontSize: '9.5px',
+            fontWeight: active ? 600 : 500,
+            fontFamily: UI_FONT,
+            cursor: 'pointer',
+            lineHeight: 1.35
+          };
+        };
+
+        return h('div', {
+          style: {
+            width: width + 'px', height: height + 'px', boxSizing: 'border-box',
+            padding: '7px 10px', display: 'flex', flexDirection: 'column', gap: '6px', overflow: 'hidden',
+            background: t.surface, border: '1px solid ' + t.line, borderRadius: '6px'
+          }
+        },
+          h('div', { style: { height: '24px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
+            h('span', { style: { fontSize: '12.5px', fontWeight: 700, color: t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap' } }, 'Shipped Work & Footprint'),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 } },
+              h('button', { type: 'button', onClick: function () { setKindFilter('all'); }, style: tabBtnStyle(kindFilter === 'all') }, 'All'),
+              h('button', { type: 'button', onClick: function () { setKindFilter('github'); }, style: tabBtnStyle(kindFilter === 'github') }, 'GitHub'),
+              h('button', { type: 'button', onClick: function () { setKindFilter('content'); }, style: tabBtnStyle(kindFilter === 'content') }, 'Content')
+            )
+          ),
+          h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto' } },
+            h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: '11px', fontFamily: UI_FONT } },
+              h('thead', null,
+                h('tr', { style: { borderBottom: '1px solid ' + t.lineStrong } },
+                  h('th', { scope: 'col', style: { textAlign: 'left', padding: '3px 6px 4px 2px', fontSize: '9px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: t.muted } }, 'Item'),
+                  h('th', { scope: 'col', style: { textAlign: 'right', padding: '3px 6px 4px', fontSize: '9px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: t.muted, whiteSpace: 'nowrap' } }, 'Primary'),
+                  h('th', { scope: 'col', style: { textAlign: 'right', padding: '3px 6px 4px', fontSize: '9px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: t.muted, whiteSpace: 'nowrap' } }, 'Signal'),
+                  h('th', { scope: 'col', style: { textAlign: 'right', padding: '3px 2px 4px 6px', fontSize: '9px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: t.muted, whiteSpace: 'nowrap' } }, 'Updated')
+                )
+              ),
+              h('tbody', null,
+                filtered.map(function (it, idx) {
+                  var st = sevStyle(it.severity, t);
+                  var isNom = it.severity === 'nominal';
+                  var ttRows = [
+                    { label: 'Platform', value: it.platform || it.kind },
+                    { label: it.metricLabel, value: it.metricValue },
+                    { label: it.secondaryLabel || 'Signal', value: it.secondaryValue },
+                    { label: 'Updated', value: it.recency || '\u2014' }
+                  ];
+                  if (it.url) { ttRows.push({ label: 'URL', value: it.url }); }
+                  var handlers = hoverApi.custom(
+                    { kind: 'health', title: it.title, badge: it.platform || it.kind.toUpperCase(), severity: it.severity, rows: ttRows, note: it.detail || 'Click for item details.' },
+                    {
+                      title: it.title,
+                      subtitle: (it.platform || it.kind) + (it.recency ? (' \u00b7 ' + it.recency) : ''),
+                      badge: it.metricValue,
+                      severity: it.severity,
+                      rows: ttRows,
+                      callout: it.detail ? { label: 'Detail:', text: it.detail, severity: it.severity } : null
+                    }
+                  );
+                  return h('tr', {
+                    key: 'sf-row-' + idx,
+                    onMouseEnter: function (e) { setHoveredRow(idx); handlers.onMouseEnter(e); },
+                    onMouseMove: handlers.onMouseMove,
+                    onMouseLeave: function () { setHoveredRow(null); handlers.onMouseLeave(); },
+                    onClick: handlers.onClick,
+                    style: {
+                      borderBottom: idx === filtered.length - 1 ? 'none' : ('1px solid ' + t.line),
+                      background: hoveredRow === idx ? t.surfaceRaised : 'transparent',
+                      cursor: 'pointer'
+                    }
+                  },
+                    h('td', { style: { padding: '5px 6px 5px 2px', maxWidth: '210px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                      h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', maxWidth: '100%' } },
+                        h('span', { style: { color: isNom ? t.muted : st.color, display: 'inline-flex', flexShrink: 0 } }, renderLucideIcon(it.icon, 12)),
+                        h('span', { style: { color: t.ink, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, it.title)
+                      )
+                    ),
+                    h('td', { style: { padding: '5px 6px', textAlign: 'right', fontFamily: MONO_FONT, fontSize: '10.5px', fontWeight: 600, color: t.inkStrong, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, it.metricValue),
+                    h('td', { style: { padding: '5px 6px', textAlign: 'right', fontFamily: MONO_FONT, fontSize: '10px', color: t.muted, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, it.secondaryValue),
+                    h('td', { style: { padding: '5px 2px 5px 6px', textAlign: 'right', fontFamily: MONO_FONT, fontSize: '9.5px', color: isNom ? t.faint : st.color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } }, it.recency)
+                  );
+                })
+              )
+            )
+          ),
+          hygiene.length ? h('div', { style: { flexShrink: 0, borderTop: '1px solid ' + t.line, paddingTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' } },
+              h('span', { style: { fontSize: '9.5px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: t.muted, fontFamily: MONO_FONT } }, 'Brand & Web Hygiene'),
+              issueCount > 0
+                ? renderStatusBadge(issueCount + ' to fix', t.cautionSoft, t.caution, '4px')
+                : renderStatusBadge('All clean', t.surfaceRaised, t.muted, '9999px')
+            ),
+            h('div', {
+              style: {
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))',
+                gap: '4px'
+              }
+            },
+              hygiene.map(function (hy, hi) {
+                var st = sevStyle(hy.severity, t);
+                var isNom = hy.severity === 'nominal';
+                var ttRows = [
+                  { label: 'Category', value: hy.category || 'Brand' },
+                  { label: 'Status', value: hy.statusLabel }
+                ];
+                if (hy.url) { ttRows.push({ label: 'Target', value: hy.url }); }
+                var handlers = hoverApi.custom(
+                  { kind: 'health', title: hy.item, badge: hy.statusLabel, severity: hy.severity, rows: ttRows, note: hy.detail || 'Click for recommended action.' },
+                  {
+                    title: hy.item,
+                    subtitle: hy.category || 'Online Footprint',
+                    badge: hy.statusLabel,
+                    severity: hy.severity,
+                    rows: ttRows,
+                    callout: hy.action
+                      ? { label: isNom ? 'Verified:' : 'Recommended:', text: hy.action, severity: hy.severity }
+                      : (hy.detail ? { label: 'Detail:', text: hy.detail, severity: hy.severity } : null)
+                  }
+                );
+                return h('div', {
+                  key: 'hy-' + hi,
+                  onMouseEnter: handlers.onMouseEnter,
+                  onMouseMove: handlers.onMouseMove,
+                  onMouseLeave: handlers.onMouseLeave,
+                  onClick: handlers.onClick,
+                  style: {
+                    padding: '4px 6px',
+                    background: isNom ? t.surfaceRaised : st.bg,
+                    border: '1px solid ' + (isNom ? t.line : st.border),
+                    borderRadius: isNom ? '6px' : st.radius,
+                    display: 'flex', flexDirection: 'column', gap: '2px',
+                    cursor: 'pointer', overflow: 'hidden', minWidth: 0
+                  }
+                },
+                  h('div', { style: { fontSize: '10px', fontWeight: 600, color: isNom ? t.muted : t.inkStrong, fontFamily: UI_FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, hy.item),
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' } },
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', fontWeight: 600, color: isNom ? t.faint : st.color, textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, hy.statusLabel),
+                    h('span', { style: { fontFamily: MONO_FONT, fontSize: '8px', color: t.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, hy.category)
+                  )
+                );
+              })
+            )
+          ) : null
+        );
+      }
+
       function renderTooltipRow(label, value, valueColor, bold, mono, labelColor) {
         return h('div', {
           style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', lineHeight: 1.5 }
@@ -6137,6 +6990,44 @@ data:
             h('path', { d: 'M10 9H8' }),
             h('path', { d: 'M16 13H8' }),
             h('path', { d: 'M16 17H8' })
+          );
+        }
+        if (name === 'instagram') {
+          return h('svg', svgProps,
+            h('rect', { width: 20, height: 20, x: 2, y: 2, rx: 5, ry: 5 }),
+            h('path', { d: 'M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z' }),
+            h('line', { x1: 17.5, x2: 17.51, y1: 6.5, y2: 6.5 })
+          );
+        }
+        if (name === 'linkedin') {
+          return h('svg', svgProps,
+            h('path', { d: 'M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z' }),
+            h('rect', { width: 4, height: 12, x: 2, y: 9 }),
+            h('circle', { cx: 4, cy: 4, r: 2 })
+          );
+        }
+        if (name === 'youtube') {
+          return h('svg', svgProps,
+            h('path', { d: 'M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17' }),
+            h('path', { d: 'm10 15 5-3-5-3z' })
+          );
+        }
+        if (name === 'github') {
+          return h('svg', svgProps,
+            h('path', { d: 'M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4' }),
+            h('path', { d: 'M9 18c-4.51 2-5-2-7-2' })
+          );
+        }
+        if (name === 'mic') {
+          return h('svg', svgProps,
+            h('path', { d: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z' }),
+            h('path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }),
+            h('line', { x1: 12, x2: 12, y1: 19, y2: 22 })
+          );
+        }
+        if (name === 'star') {
+          return h('svg', svgProps,
+            h('polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2' })
           );
         }
         return null;
@@ -7421,6 +8312,12 @@ data:
           content = renderFinanceYearlyForecastPanel(series, props.width, props.height, hoverApi, options, light);
         } else if (mode === 'finance-spend-caps') {
           content = renderFinanceSpendCapsPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'social-channels') {
+          content = renderSocialChannelsPanel(series, props.width, props.height, hoverApi, options, light);
+        } else if (mode === 'social-growth') {
+          content = h(SocialGrowthPanel, { series: series, width: props.width, height: props.height, hoverApi: hoverApi, options: options, light: light });
+        } else if (mode === 'social-footprint') {
+          content = h(SocialFootprintPanel, { series: series, width: props.width, height: props.height, hoverApi: hoverApi, options: options, light: light });
         } else {
           var nodes = buildClusterModel(series);
           if (!nodes.length) {
@@ -7471,7 +8368,10 @@ data:
                 { value: 'weekly-report', label: 'Weekly Report Bar' },
                 { value: 'finance-expenses', label: 'Finance: Expenses (Consolidated)' },
                 { value: 'finance-yearly-forecast', label: 'Finance: Yearly Expenditure & Forecast' },
-                { value: 'finance-spend-caps', label: 'Finance: Spend-Cap Guardrails' }
+                { value: 'finance-spend-caps', label: 'Finance: Spend-Cap Guardrails' },
+                { value: 'social-channels', label: 'Online: Channel Scoreboard' },
+                { value: 'social-growth', label: 'Online: Audience & Reach Growth' },
+                { value: 'social-footprint', label: 'Online: Shipped Work & Footprint' }
               ]
             }
           })
